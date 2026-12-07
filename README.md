@@ -1,3 +1,104 @@
+<p align="center">
+  <img src="assets/rdh-readme-banner.png" alt="Red Devil House" width="100%">
+</p>
+
 # ComfyUI-RDH-Nodes
 
-[README design review](../../tree/docs/readme-review-02)
+A growing collection of ComfyUI nodes I build for my own workflows and share here for anyone who finds them useful.
+
+[Resolution Calculator](#rdh-resolution-calculator) · [Prompt](#rdh-prompt) · [Performance Monitor](#rdh-performance-monitor) · [Installation](#installation)
+
+## About
+
+Hello, and welcome to Red Devil House!
+
+This is my first public GitHub repository. I've benefited from the work of the open-source community for so long that I felt it was time to give something back.
+
+I work in the visual arts, across quite a broad range of disciplines. Red Devil House is a personal side project that became possible thanks to AI. It has allowed me to explore areas I had previously only touched upon, and I see a lot of potential in that.
+
+Alongside my regular work, I use Red Devil House to develop my skills with AI. I'll be sharing some of what I learn and build along the way here on GitHub.
+
+## RDH Resolution Calculator
+
+I got tired of calculating image dimensions and aspect ratios every time I wanted to change the format of an image. More importantly, I needed to keep the total pixel count under control so that my machine could handle the generation.
+
+I initially wrote a standalone script for this. After using it for a while, I realised it would be much more convenient to have it as a node directly inside ComfyUI.
+
+<p align="center">
+  <img src="assets/screenshots/rdh-screenshot-resolution.png" alt="RDH Resolution Calculator with IMAGE connected, showing 880 × 1136 output" width="540">
+</p>
+
+Choose a **Pixel Budget**, set the proportions and select the pixel multiple. The preview shows the calculated width and height, actual pixel count and deviation from the target.
+
+- Use an aspect ratio preset or enter custom proportions.
+- Open or drop a local reference image to read its aspect ratio, then adjust the proportions if needed.
+- Connect an `IMAGE` output to follow its proportions automatically. Disconnect it to keep the current ratio and edit it manually.
+- Connect the `width` and `height` outputs to compatible size inputs in your workflow.
+
+[Parameters, presets and rounding →](docs/resolution-calculator.md)
+
+## RDH Prompt
+
+Nothing particularly special here. I just wanted a simple text node for workflows where I don't use a negative prompt, without an extra empty text field taking up space.
+
+<p align="center">
+  <img src="assets/screenshots/rdh-screenshot-prompt.png" alt="RDH Prompt with a multiline fashion photography prompt" width="460">
+</p>
+
+Connect the `prompt` output to your text encoder. The node passes the text through unchanged.
+
+## RDH Performance Monitor
+
+This node came about while I was trying to get larger models running on my machine. I was running out of memory, the system was using swap, and I needed a better way to understand what was happening while experimenting with different model weights.
+
+So I put together a monitor inside ComfyUI. It shows memory usage during generation, records peak values and lets me see how much time is spent executing individual nodes.
+
+I find it particularly useful when comparing different models and generation settings.
+
+<p align="center">
+  <img src="assets/screenshots/rdh-screenshot-monitor-usage.png" alt="Completed run with the System swap usage graph selected" width="100%">
+</p>
+
+Add this node to your workflow before starting a generation. It monitors execution without being connected to other nodes. Wait for live readings before pressing Run.
+
+Select a memory row to view its history. Under **System swap**, switch between **Usage** (GiB) and **I/O** (MiB/s).
+
+<p align="center">
+  <img src="assets/screenshots/rdh-screenshot-monitor-io.png" alt="Running generation with blue swap-in and amber swap-out rate curves" width="100%">
+</p>
+
+<sub>System swap usage and I/O from the same run, captured at different times.</sub>
+
+Expand **Executed nodes** to see each node’s duration and share of the run. Use **Copy report** to save the measurements as text.
+
+[Metrics, chart controls and measurement limits →](docs/performance-monitor.md)
+
+## Installation
+
+Open a terminal in your ComfyUI `custom_nodes` directory.
+
+```bash
+git clone https://github.com/RedDevilHouse/ComfyUI-RDH-Nodes.git
+```
+
+Restart ComfyUI and search for `RDH` in the node menu.
+
+No additional dependencies or model downloads are required.
+
+## Compatibility
+
+I've tested these nodes on my Mac (Apple Silicon / MPS). CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available.
+
+## License
+
+The code will be released under the GNU General Public License v3 (GPLv3).
+
+You are free to:
+
+- Use the nodes for personal or commercial work.
+- Study and modify the source code.
+- Share original or modified versions, including commercially.
+
+If you distribute the software, you must follow the GPLv3 terms, including keeping covered modifications under the GPL and making the corresponding source available. Private modifications do not have to be published.
+
+The Red Devil House name and brand artwork are separate from the code license. The software is provided without warranty. See the [GNU GPLv3](https://www.gnu.org/licenses/gpl-3.0.html) for the full terms.
