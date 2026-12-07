@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,PANEL_MARGIN,previewViewportSize,aspectFrameSize} from '../web/ui-layout.js';
+import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,installNodeSizing,PANEL_MARGIN,previewViewportSize,aspectFrameSize} from '../web/ui-layout.js';
 let min=[320,300];
 const makeNode=(size,properties={})=>({size,properties,computeSize:()=>[...min],setSize(next){this.size=[...next];this.onResize?.(this.size);}});
 const node=makeNode([440,450]);
@@ -56,3 +56,31 @@ try {
   assert.deepEqual(calls,['mark','Author title','?']);
 } finally {if(originalImage===undefined)delete globalThis.Image;else globalThis.Image=originalImage;}
 console.log('Panel sizing, restoration, margin, collapse, edge labels, canvas branding and help hit tests passed');
+
+{
+// Real ComfyUI order: nodeCreated -> configure -> loadedGraphNode.
+const node={size:[420,380],properties:{},computeSize:()=>[300,300],setSize(s){this.size=[...s];this.onResize?.(s);}};
+const layout=installNodeSizing(node,{minWidth:300,width:380,legacySize:[420,380]});
+layout.fit(true); // nodeCreated
+node.properties.rdhResponsiveLayout={version:1,mode:'user',userSize:[900,700],initialized:true};
+node.size=[900,700]; // configure
+layout.fit(false); // loadedGraphNode
+assert.deepEqual(node.size,[900,700]);
+node.setSize([950,750]);
+assert.deepEqual(node.properties.rdhResponsiveLayout.userSize,[950,750]);
+const options={minWidth:300,width:380,legacySize:[420,380]};
+function fresh(){const n={size:[420,380],properties:{},flags:{},computeSize:()=>[300,300],setSize(s){this.size=[...s];this.onResize?.(s);}};const l=installNodeSizing(n,options);l.fit(true);return [n,l];}
+{
+ const [n,l]=fresh();n.size=[800,600];l.fit(false);assert.deepEqual(n.size,[800,600]);assert.deepEqual(n.properties.rdhResponsiveLayout.userSize,[800,600]);
+}
+{
+ const [n,l]=fresh();n.size=[420,380];l.fit(false);assert.deepEqual(n.size,[420,300]);
+}
+{
+ const [n,l]=fresh();n.properties.rdhResponsiveLayout={version:1,mode:'user',userSize:[900,700],initialized:true};n.size=[900,700];n.flags.collapsed=true;l.fit(false);assert.deepEqual(n.size,[900,700]);n.flags.collapsed=false;l.sync();assert.deepEqual(n.size,[900,700]);
+}
+{
+ const [n,l]=fresh();n.properties.rdhResponsiveLayout={version:1,mode:'auto',autoWidth:530,initialized:true};n.size=[530,600];l.fit(false);assert.deepEqual(n.size,[530,300]);
+}
+console.log('Restore lifecycle cases passed');
+}

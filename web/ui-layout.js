@@ -9,9 +9,19 @@ function dimensions(value) {
     ? value.slice(0,2) : null;
 }
 
+// ComfyUI calls nodeCreated before configure() replaces saved properties.
+// Always use the current serializable object, not the constructor's old one.
+function liveData(node,state){
+  node.properties??={};
+  const saved=node.properties.rdhResponsiveLayout;
+  if(saved&&typeof saved==='object'&&!Array.isArray(saved))state.data=saved;
+  else node.properties.rdhResponsiveLayout=state.data;
+  return state.data;
+}
+
 function layoutState(node, width, legacySize) {
   let state=layoutStates.get(node);
-  if(state)return state;
+  if(state){liveData(node,state);return state;}
   node.properties??={};
   let saved=node.properties.rdhResponsiveLayout;
   if(!saved || typeof saved!=='object' || Array.isArray(saved)) {
@@ -29,9 +39,10 @@ function layoutState(node, width, legacySize) {
   node.onResize=function(...args){
     const result=originalResize?.apply(this,args);
     if(!state.internal && dimensions(this.size)){
-      state.data.version=1;
-      state.data.mode='user';
-      state.data.userSize=dimensions(this.size);
+      const data=liveData(this,state);
+      data.version=1;
+      data.mode='user';
+      data.userSize=dimensions(this.size);
     }
     return result;
   };
@@ -55,11 +66,20 @@ function sameSize(a,b){
 }
 
 export function fitNode(node, width, fresh = false, legacySize = null) {
-  if (collapsed(node)) return null;
   const minimum = node.computeSize?.();
   if (!minimum || !node.setSize) return null;
   const [minWidth,minHeight]=minimum,current=dimensions(node.size)??[0,0];
   const state=layoutState(node,width,legacySize),data=state.data;
+  if(!fresh&&state.freshData){
+    // Older workflows have no RDH layout property. configure() still restores
+    // node.size; preserve deliberate sizes but migrate the known legacy default.
+    if(data===state.freshData&&data.mode==='auto'&&state.freshSize
+      &&current[0]>0&&current[1]>0&&!sameSize(current,state.freshSize)
+      &&!sameSize(current,state.legacySize)){
+      data.mode='user';data.userSize=current;
+    }
+    delete state.freshData;delete state.freshSize;
+  }
   const savedUserSize=dimensions(data.userSize);
   if(fresh){
     data.mode='auto';data.autoWidth=Math.max(width??0,minWidth);delete data.userSize;
@@ -77,7 +97,9 @@ export function fitNode(node, width, fresh = false, legacySize = null) {
   data.initialized=true;
   const preferred=data.mode==='user'?dimensions(data.userSize):[data.autoWidth??width??0,minHeight];
   const next=[Math.max(minWidth,preferred?.[0]??current[0]),Math.max(minHeight,preferred?.[1]??minHeight)];
+  if(collapsed(node))return null;
   applySize(node,next,state);
+  if(fresh){state.freshData=data;state.freshSize=dimensions(node.size);}
   return minHeight;
 }
 
@@ -87,7 +109,7 @@ export function fitChangedContent(node, previousMin) {
   if (!minimum || !current || !node.setSize) return previousMin;
   const [minWidth,minHeight]=minimum,state=layoutStates.get(node);
   if(!state)return previousMin;
-  const data=state.data;
+  const data=liveData(node,state);
   const preferred=data.mode==='user'?dimensions(data.userSize):[data.autoWidth??current[0],minHeight];
   const next=[Math.max(minWidth,preferred?.[0]??current[0]),Math.max(minHeight,preferred?.[1]??minHeight)];
   applySize(node,next,state);
@@ -122,7 +144,6 @@ export function installPanelLayout(node,name,root,content,{fallbackHeight,minHei
   widget.serialize=false;
   const state=layoutState(node,minWidth??width,legacySize);
   function fit(fresh=false){
-    if(collapsed(node))return;
     previousMin=fitNode(node,width,fresh,legacySize);
   }
   function sync(){
