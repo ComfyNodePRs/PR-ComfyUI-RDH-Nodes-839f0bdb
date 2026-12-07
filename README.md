@@ -6,7 +6,15 @@
 
 A growing collection of ComfyUI nodes I build for my own workflows and share here for anyone who finds them useful.
 
-[Resolution Calculator](#rdh-resolution-calculator) · [Prompt](#rdh-prompt) · [Performance Monitor](#rdh-performance-monitor) · [Installation](#installation)
+## Overview
+
+| Node | What it does |
+| --- | --- |
+| [RDH Resolution Calculator](#rdh-resolution-calculator) | Calculate image dimensions from a pixel budget and aspect ratio. |
+| [RDH Prompt](#rdh-prompt) | Pass a multiline text prompt to an encoder. |
+| [RDH Performance Monitor](#rdh-performance-monitor) | Track memory, swap activity and node execution times. |
+
+[About](#about) · [Installation](#installation) · [Compatibility](#compatibility) · [License](#license)
 
 ## About
 
@@ -17,6 +25,8 @@ This is my first public GitHub repository. I've benefited from the work of the o
 I work in the visual arts, across quite a broad range of disciplines. Red Devil House is a personal side project that became possible thanks to AI. It has allowed me to explore areas I had previously only touched upon, and I see a lot of potential in that.
 
 Alongside my regular work, I use Red Devil House to develop my skills with AI. I'll be sharing some of what I learn and build along the way here on GitHub.
+
+[↑ Back to overview](#overview)
 
 ## RDH Resolution Calculator
 
@@ -37,6 +47,8 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 
 [Parameters, presets and rounding →](docs/resolution-calculator.md)
 
+[↑ Back to overview](#overview)
+
 ## RDH Prompt
 
 Nothing particularly special here. I just wanted a simple text node for workflows where I don't use a negative prompt, without an extra empty text field taking up space.
@@ -46,6 +58,8 @@ Nothing particularly special here. I just wanted a simple text node for workflow
 </p>
 
 Connect the `prompt` output to your text encoder. The node passes the text through unchanged.
+
+[↑ Back to overview](#overview)
 
 ## RDH Performance Monitor
 
@@ -73,6 +87,8 @@ Expand **Executed nodes** to see each node’s duration and share of the run. Us
 
 [Metrics, chart controls and measurement limits →](docs/performance-monitor.md)
 
+[↑ Back to overview](#overview)
+
 ## Installation
 
 Open a terminal in your ComfyUI `custom_nodes` directory.
@@ -85,9 +101,13 @@ Restart ComfyUI and search for `RDH` in the node menu.
 
 No additional dependencies or model downloads are required.
 
+[↑ Back to overview](#overview)
+
 ## Compatibility
 
 I've tested these nodes on my Mac (Apple Silicon / MPS). CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available.
+
+[↑ Back to overview](#overview)
 
 ## License
 
@@ -102,3 +122,5 @@ You are free to:
 If you distribute the software, you must follow the GPLv3 terms, including keeping covered modifications under the GPL and making the corresponding source available. Private modifications do not have to be published.
 
 The Red Devil House name and brand artwork are separate from the code license. The software is provided without warranty. See the [GNU GPLv3](https://www.gnu.org/licenses/gpl-3.0.html) for the full terms.
+
+[↑ Back to overview](#overview)
