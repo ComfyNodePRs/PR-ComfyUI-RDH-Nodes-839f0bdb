@@ -1,4 +1,4 @@
-import {fitChangedContent} from './ui-layout.js';
+import {installPanelLayout} from './ui-layout.js';
 import { api } from '../../scripts/api.js';
 import { normalized,mergeServerRun,swapDelta,elapsed,gib,samplerSpeed,stageDuration,loadColor,swapSeries,swapReport,formatRunTime,stageShare,stageShareLabel,swapRateLabels,telemetryWarning } from './performance-state.js';
 
@@ -125,17 +125,9 @@ export function addPerformanceMonitor(node,{app,palette}){
   const footer=el('div',{display:'flex',gap:'8px',alignItems:'center',justifyContent:'flex-end'},content);
   const note=el('span',{display:'none',color:'#D9BF64',fontSize:'10px',flex:'1'},footer,'');note.setAttribute('role','status');
   const button=el('button',{background:'#292A2D',color:palette.text,border:'1px solid #494A4D',padding:'4px 8px',borderRadius:'3px',cursor:'pointer',whiteSpace:'nowrap'},footer,'Copy report');button.type='button';button.addEventListener('pointerdown',e=>e.stopPropagation());button.addEventListener('click',async e=>{e.stopPropagation();try{await navigator.clipboard.writeText(report());button.textContent='Copied';setTimeout(()=>button.textContent='Copy report',1200);}catch{button.textContent='Copy unavailable';}});
-  // Measure the natural content, not the height allocated to the outer widget.
-  const panelHeight=()=>Math.ceil(content.offsetHeight || (520+(expanded?135:0)+(isSwap()?34:0)+(note.style.display!=='none'?24:0)));
-  const widget=node.addDOMWidget('rdh_performance_panel','rdh_preview',root,{serialize:false,hideOnZoom:true,getMinHeight:panelHeight,getMaxHeight:panelHeight});
-  widget.serialize=false;widget.computeSize=()=>[0,panelHeight()];
-  let previousMin=node.computeSize?.()[1];
-  const syncSize=()=>{previousMin=fitChangedContent(node,previousMin);};
-  if(typeof ResizeObserver==='function'){
-    const observer=new ResizeObserver(syncSize);observer.observe(content);
-    const removed=node.onRemoved;
-    node.onRemoved=function(...args){observer.disconnect();return removed?.apply(this,args);};
-  }
+  const layout=installPanelLayout(node,'rdh_performance_panel',root,content,{
+    fallbackHeight:()=>550+(expanded?140:0)+(isSwap()?45:0)+(note.style.display!=='none'?30:0),minWidth:420,width:600
+  });
   const gibNumber=value=>gib(value).replace(' GiB','');
   function update(){
     if(document.hidden)return;
@@ -182,7 +174,7 @@ export function addPerformanceMonitor(node,{app,palette}){
     const warning=telemetryWarning(run,error,stale);
     note.textContent=warning;note.style.display=warning?'block':'none';
     note.title=warning?overheadLines().join('\n')+'\nGrey dashed memory lines indicate missing telemetry. Swap I/O gaps are blank.':'';
-    syncSize();
+    layout.sync();
   }
-  update();void poll();return {update};
+  update();void poll();return {update,fit:layout.fit};
 }

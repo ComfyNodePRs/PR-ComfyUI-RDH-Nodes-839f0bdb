@@ -3,7 +3,7 @@ import { calculateResolution, referenceRatio } from './resolution.js';
 import { bindReferenceDrop, imageLink, readReferenceSize, createImageSource, setRatioLock } from './reference-input.js';
 import { VERSION, ratioEdits } from './editor-state.js';
 import { addPerformanceMonitor } from './performance-monitor.js';
-import { fitNode, installCanvasMark } from './ui-layout.js';
+import { installPanelLayout, installCanvasMark } from './ui-layout.js';
 
 const kinds = new Set(['RDHPrompt','RDHResolutionCalculator','RDHPerformanceMonitor']);
 const fields = ['pixel_budget','aspect_ratio','ratio_width','ratio_height','multiple'];
@@ -29,12 +29,6 @@ function smallHeader(root, label) {
   icon.src=logoURL; icon.alt='';
   const t=el('span',{},row); t.textContent=`${label} · v${VERSION}`;
   return row;
-}
-function mount(node,name,root,height) {
-  if (typeof node.addDOMWidget !== 'function') return;
-  const widget=node.addDOMWidget(name,'rdh_preview',root,{serialize:false,hideOnZoom:true,getMinHeight:()=>height,getMaxHeight:()=>height});
-  widget.serialize=false; widget.computeSize=()=>[0,height];
-  return widget;
 }
 function theme(node) {
   node.shape='box'; node.color=palette.header; node.bgcolor=palette.body;
@@ -79,7 +73,9 @@ function addResolution(node) {
   smallHeader(detail,'OUTPUT SIZE');
   const dims=el('div',{fontSize:'21px',fontWeight:'600',margin:'3px 0',fontVariantNumeric:'tabular-nums'},detail);
   const info=el('div',{fontSize:'11px',color:palette.muted,lineHeight:'1.4'},detail);
-  mount(node,'rdh_resolution_preview',outer,154);
+  const shell=el('div',{height:'100%',width:'100%',overflow:'auto',boxSizing:'border-box',background:palette.inset});
+  shell.appendChild(outer);
+  const layout=installPanelLayout(node,'rdh_resolution_preview',shell,outer,{fallbackHeight:156,minWidth:340,width:440});
   let previous=null, busy=false, lastRender='', activeLink=null, measured=null;
   let request=0;
   const ratioFields=['aspect_ratio','ratio_width','ratio_height'];
@@ -184,12 +180,12 @@ function addResolution(node) {
   file.addEventListener('change',()=>{const selected=file.files?.[0];file.value='';void applyReference(selected);});
   bindReferenceDrop(node,bar,reference,applyReference);
   watch(node,fields,()=>update());
-  states.set(node,{update}); update(true);
+  states.set(node,{update(reset){update(reset);layout.sync();},fit:layout.fit}); update(true);
 }
 function attach(node, fresh=false) {
   if(!kinds.has(typeOf(node))) return;
   theme(node);
-  if(!brandedNodes.has(node)){installCanvasMark(node,logoURL,palette,app);brandedNodes.add(node);}
+  if(!brandedNodes.has(node)){installCanvasMark(node,logoURL,palette,app,()=>openHelp(typeOf(node)));brandedNodes.add(node);}
   if(!states.has(node)) {
     if(typeOf(node)==='RDHResolutionCalculator') addResolution(node);
     else if(typeOf(node)==='RDHPerformanceMonitor') {
@@ -197,8 +193,7 @@ function attach(node, fresh=false) {
       if(state) states.set(node,state);
     }
   }
-  if(typeOf(node)==='RDHResolutionCalculator') fitNode(node,440,fresh);
-  else if(typeOf(node)==='RDHPerformanceMonitor' && states.has(node)) fitNode(node,600,fresh);
+  if(typeOf(node)==='RDHResolutionCalculator'||typeOf(node)==='RDHPerformanceMonitor') states.get(node)?.fit(fresh);
   else if(fresh && typeOf(node)==='RDHPrompt') node.setSize?.([420,380]);
 }
 // Replace the red marker in matching menu entries with the original PNG.
@@ -216,6 +211,35 @@ const resolutionHelpRows = [
   ['5:4','1120 × 896','1,003,520'],['9:16','752 × 1344','1,010,688'],['16:9','1344 × 752','1,010,688'],
   ['13:19','832 × 1216','1,011,712'],['19:13','1216 × 832','1,011,712'],['21:9','1536 × 656','1,007,616']
 ];
+function openHelp(kind) {
+  if(!help[kind])return;
+  const old=document.querySelector('dialog[data-rdh-help-dialog]');old?.remove();
+  const dialog=document.createElement('dialog');dialog.dataset.rdhHelpDialog='1';
+  Object.assign(dialog.style,{background:palette.body,color:palette.text,border:`1px solid ${palette.line}`,borderRadius:'4px',padding:'20px',maxWidth:'420px',maxHeight:'80vh',overflowY:'auto',fontFamily:'system-ui',lineHeight:'1.5'});
+  const heading=el('h3',{margin:'0 0 12px'},dialog);heading.textContent=names[kind]??'Welcome to Red Devil House';
+  const body=el('p',{margin:'0 0 16px'},dialog);body.textContent=help[kind];
+  if(kind==='RDHResolutionCalculator'){
+    const table=el('table',{borderCollapse:'collapse',width:'100%',fontSize:'12px',margin:'0 0 16px'},dialog);
+    const head=document.createElement('thead'),headerRow=document.createElement('tr');
+    for(const label of ['Aspect ratio','Width × height','Pixels']){
+      const cell=document.createElement('th');cell.textContent=label;
+      Object.assign(cell.style,{textAlign:'left',padding:'5px 7px',borderBottom:`1px solid ${palette.line}`});headerRow.appendChild(cell);
+    }
+    head.appendChild(headerRow);table.appendChild(head);
+    const tbody=document.createElement('tbody');
+    for(const values of resolutionHelpRows){
+      const row=document.createElement('tr');
+      for(const value of values){const cell=document.createElement('td');cell.textContent=value;Object.assign(cell.style,{padding:'4px 7px',borderBottom:`1px solid ${palette.line}`});row.appendChild(cell);}
+      tbody.appendChild(row);
+    }
+    table.appendChild(tbody);
+  }
+  if(kind==='RDHBanner')for(const [label,url] of socialLinks){const a=el('a',{display:'block',color:'#389DF5',padding:'5px 0',textDecoration:'underline'},dialog);a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=label;}
+  const close=el('button',{color:palette.text,background:'#303134',padding:'6px 12px',border:'1px solid #555'},dialog);close.textContent='Close';close.type='button';
+  close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.appendChild(dialog);
+  if(typeof dialog.showModal==='function')dialog.showModal();else{dialog.remove();window.alert(help[kind]);}
+}
 function installHelpButton(header, kind, title) {
   let button=header.querySelector('button[data-rdh-help]');
   if(!kind) {button?.remove();return;}
@@ -231,32 +255,7 @@ function installHelpButton(header, kind, title) {
   for(const event of ['pointerdown','mousedown','dblclick'])button.addEventListener(event,e=>e.stopPropagation());
   button.addEventListener('click',e=>{
     e.preventDefault();e.stopPropagation();
-    const old=document.querySelector('dialog[data-rdh-help-dialog]');old?.remove();
-    const dialog=document.createElement('dialog');dialog.dataset.rdhHelpDialog='1';
-    Object.assign(dialog.style,{background:palette.body,color:palette.text,border:`1px solid ${palette.line}`,borderRadius:'4px',padding:'20px',maxWidth:'420px',maxHeight:'80vh',overflowY:'auto',fontFamily:'system-ui',lineHeight:'1.5'});
-    const heading=el('h3',{margin:'0 0 12px'},dialog);heading.textContent=names[kind]??'Welcome to Red Devil House';
-    const body=el('p',{margin:'0 0 16px'},dialog);body.textContent=help[kind];
-    if(kind==='RDHResolutionCalculator'){
-      const table=el('table',{borderCollapse:'collapse',width:'100%',fontSize:'12px',margin:'0 0 16px'},dialog);
-      const head=document.createElement('thead'),headerRow=document.createElement('tr');
-      for(const label of ['Aspect ratio','Width × height','Pixels']){
-        const cell=document.createElement('th');cell.textContent=label;
-        Object.assign(cell.style,{textAlign:'left',padding:'5px 7px',borderBottom:`1px solid ${palette.line}`});headerRow.appendChild(cell);
-      }
-      head.appendChild(headerRow);table.appendChild(head);
-      const tbody=document.createElement('tbody');
-      for(const values of resolutionHelpRows){
-        const row=document.createElement('tr');
-        for(const value of values){const cell=document.createElement('td');cell.textContent=value;Object.assign(cell.style,{padding:'4px 7px',borderBottom:`1px solid ${palette.line}`});row.appendChild(cell);}
-        tbody.appendChild(row);
-      }
-      table.appendChild(tbody);
-    }
-    if(kind==='RDHBanner')for(const [label,url] of socialLinks){const a=el('a',{display:'block',color:'#389DF5',padding:'5px 0',textDecoration:'underline'},dialog);a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=label;}
-    const close=el('button',{color:palette.text,background:'#303134',padding:'6px 12px',border:'1px solid #555'},dialog);close.textContent='Close';close.type='button';
-    close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-    document.body.appendChild(dialog);
-    if(typeof dialog.showModal==='function')dialog.showModal();else{dialog.remove();window.alert(help[kind]);}
+    openHelp(kind);
   });
   if(pin)row.insertBefore(button,pin);else row.appendChild(button);
 }
@@ -309,7 +308,9 @@ function installBranding() {
 function refreshGraph(graph, visited=new Set(), reset=false) {
   if(!graph||visited.has(graph))return; visited.add(graph);
   for(const node of graph._nodes??[]) {
-    states.get(node)?.update(reset);
+    const state=states.get(node);
+    if(reset)state?.fit?.(false);
+    state?.update(reset);
     if(node.subgraph)refreshGraph(node.subgraph,visited,reset);
   }
 }
