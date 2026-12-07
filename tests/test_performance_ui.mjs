@@ -4,8 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {formatRunTime,stageShareLabel,swapRateLabels,telemetryWarning} from '../web/performance-state.js';
+import {chartGeometry} from '../web/performance-chart.js';
 
 const MiB=1048576,GiB=1073741824;
+const compactChart=chartGeometry(500,220),tallChart=chartGeometry(900,620),shortChart=chartGeometry(230,110);
+assert.equal(compactChart.B,132);assert.equal(compactChart.trackY,139);assert.equal(compactChart.timeY,214);
+assert.equal(tallChart.B,532);assert.equal(tallChart.trackY,539);assert.equal(tallChart.timeY,614);
+assert.equal(tallChart.width,900);assert.equal(tallChart.plotWidth,846);assert.equal(tallChart.plotHeight,515);
+assert.equal(shortChart.height,160);assert.ok(tallChart.plotHeight>compactChart.plotHeight);
 assert.equal(formatRunTime(1019.6),'16:59.6');
 assert.equal(formatRunTime(59.96),'1:00.0');
 assert.equal(formatRunTime(3600),'1:00:00.0');

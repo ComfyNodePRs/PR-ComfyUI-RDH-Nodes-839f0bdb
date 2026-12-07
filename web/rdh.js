@@ -3,7 +3,7 @@ import { calculateResolution, referenceRatio } from './resolution.js';
 import { bindReferenceDrop, imageLink, readReferenceSize, createImageSource, setRatioLock } from './reference-input.js';
 import { VERSION, ratioEdits } from './editor-state.js';
 import { addPerformanceMonitor } from './performance-monitor.js';
-import { installPanelLayout, installCanvasMark } from './ui-layout.js';
+import { installPanelLayout, installNodeSizing, installCanvasMark, previewViewportSize, aspectFrameSize } from './ui-layout.js';
 
 const kinds = new Set(['RDHPrompt','RDHResolutionCalculator','RDHPerformanceMonitor']);
 const fields = ['pixel_budget','aspect_ratio','ratio_width','ratio_height','multiple'];
@@ -57,25 +57,38 @@ function watch(node, keys, refresh) {
   }
 }
 function addResolution(node) {
-  const root=panel(); Object.assign(root.style,{minHeight:'102px',padding:'8px 10px',display:'flex',gap:'10px',alignItems:'center',pointerEvents:'none'});
-  const outer=el('div',{width:'100%',display:'flex',flexDirection:'column',background:palette.inset,boxSizing:'border-box',gap:'0'});
-  const bar=el('div',{display:'flex',alignItems:'center',gap:'8px',padding:'5px 10px',minHeight:'46px',boxSizing:'border-box',pointerEvents:'auto'},outer);
+  const shell=el('div',{boxSizing:'border-box',width:'100%',height:'100%',minHeight:'0',background:palette.inset,overflow:'hidden',display:'flex',flexDirection:'column'});
+  const outer=el('div',{boxSizing:'border-box',width:'100%',height:'100%',minHeight:'0',background:palette.inset,display:'flex',flexDirection:'column'},shell);
+  const bar=el('div',{display:'flex',alignItems:'center',gap:'8px',padding:'5px 10px',minHeight:'46px',flex:'0 0 46px',boxSizing:'border-box',pointerEvents:'auto'},outer);
   const reference=el('button',{color:palette.text,background:'#292A2D',border:'1px solid #494A4D',padding:'4px 8px',borderRadius:'3px',cursor:'pointer',whiteSpace:'nowrap',fontSize:'11px'},bar);
   reference.type='button'; reference.title='Open or drop a local image to set editable proportions. The file is not uploaded.';
   el('span',{display:'block'},reference).textContent='Load reference';
   el('span',{display:'block',fontSize:'10px',color:palette.muted,marginTop:'2px'},reference).textContent='(Open or just drop)';
-  const status=el('span',{color:palette.muted,fontSize:'10px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},bar);status.textContent='Aspect ratio only';status.setAttribute('role','status');
+  const status=el('span',{color:palette.muted,fontSize:'10px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',minWidth:'0'},bar);status.textContent='Aspect ratio only';status.setAttribute('role','status');
   const file=el('input',{display:'none'},bar);file.type='file';file.accept='image/*';
-  outer.appendChild(root);
-  const visual=el('div',{width:'76px',height:'76px',flex:'0 0 76px',display:'grid',placeItems:'center'},root);
+  const result=el('div',{boxSizing:'border-box',display:'flex',alignItems:'center',gap:'10px',padding:'8px 10px',flex:'1 1 auto',minHeight:'92px',overflow:'hidden'},outer);
+  const visual=el('div',{width:'76px',height:'76px',flex:'0 0 76px',display:'grid',placeItems:'center'},result);
   const frame=el('div',{background:'#292A2D',border:'1px solid #96989C',boxSizing:'border-box'},visual);
-  const detail=el('div',{flex:'1',minWidth:'0'},root);
+  const detail=el('div',{flex:'1',minWidth:'0'},result);
   smallHeader(detail,'OUTPUT SIZE');
   const dims=el('div',{fontSize:'21px',fontWeight:'600',margin:'3px 0',fontVariantNumeric:'tabular-nums'},detail);
   const info=el('div',{fontSize:'11px',color:palette.muted,lineHeight:'1.4'},detail);
-  const shell=el('div',{height:'100%',width:'100%',overflow:'auto',boxSizing:'border-box',background:palette.inset});
-  shell.appendChild(outer);
-  const layout=installPanelLayout(node,'rdh_resolution_preview',shell,outer,{fallbackHeight:156,minWidth:340,width:440});
+  const layout=installPanelLayout(node,'rdh_resolution_preview',shell,outer,{minHeight:140,minWidth:340,width:420,legacySize:[440,410]});
+  let previewSize=76,previewDimensions=null;
+  function drawPreview(){
+    const availableWidth=result.clientWidth-20-10-150;
+    const availableHeight=result.clientHeight-16;
+    previewSize=previewViewportSize(availableWidth,availableHeight,76,160);
+    visual.style.width=`${previewSize}px`;visual.style.height=`${previewSize}px`;visual.style.flexBasis=`${previewSize}px`;
+    if(previewDimensions){
+      const fitted=aspectFrameSize(previewDimensions.width,previewDimensions.height,previewSize,4);
+      frame.style.width=`${fitted.width}px`;frame.style.height=`${fitted.height}px`;
+    }
+  }
+  const resizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(drawPreview):null;
+  resizeObserver?.observe(result);
+  const removed=node.onRemoved;
+  node.onRemoved=function(...args){resizeObserver?.disconnect();return removed?.apply(this,args);};
   let previous=null, busy=false, lastRender='', activeLink=null, measured=null;
   let request=0;
   const ratioFields=['aspect_ratio','ratio_width','ratio_height'];
@@ -84,7 +97,7 @@ function addResolution(node) {
     const pixels=w*h,delta=100*(pixels/p-1);
     dims.textContent=`${w} × ${h}`;
     info.textContent=`${pixels.toLocaleString('en-US')} px · ${delta>=0?'+':''}${delta.toFixed(2)}% of target${qualifier}`;
-    frame.style.width=`${72*w/Math.max(w,h)}px`;frame.style.height=`${72*h/Math.max(w,h)}px`;frame.style.display='block';
+    previewDimensions={width:w,height:h};drawPreview();frame.style.display='block';
   }
   function manualMessage(message) {if(imageLink(node)==null)status.textContent=message;}
   const originalConnectionChange=node.onConnectionsChange;
@@ -192,9 +205,12 @@ function attach(node, fresh=false) {
       const state=addPerformanceMonitor(node,{app,palette,logoURL});
       if(state) states.set(node,state);
     }
+    else if(typeOf(node)==='RDHPrompt') {
+      const layout=installNodeSizing(node,{minWidth:300,width:380,legacySize:[420,380]});
+      states.set(node,{fit:layout.fit,update:layout.sync});
+    }
   }
-  if(typeOf(node)==='RDHResolutionCalculator'||typeOf(node)==='RDHPerformanceMonitor') states.get(node)?.fit(fresh);
-  else if(fresh && typeOf(node)==='RDHPrompt') node.setSize?.([420,380]);
+  states.get(node)?.fit(fresh);
 }
 // Replace the red marker in matching menu entries with the original PNG.
 // Header branding uses a CSS overlay on the marker: no edits to Vue-owned text.

@@ -69,8 +69,8 @@ function report(){
 }
 export function addPerformanceMonitor(node,{app,palette}){
   if(typeof node.addDOMWidget!=='function')return null;install(app);
-  const root=el('div',{boxSizing:'border-box',background:palette.inset,color:palette.text,font:'12px system-ui',height:'100%',overflow:'auto'},null);
-  const content=el('div',{boxSizing:'border-box',padding:'10px 12px',display:'flex',flexDirection:'column',gap:'6px'},root);
+  const root=el('div',{boxSizing:'border-box',background:palette.inset,color:palette.text,font:'12px system-ui',height:'100%',minHeight:'0',overflow:'hidden',display:'flex',flexDirection:'column'},null);
+  const content=el('div',{boxSizing:'border-box',padding:'10px 12px',display:'flex',flexDirection:'column',gap:'6px',height:'100%',minHeight:'0',flex:'1 1 auto',overflow:'hidden'},root);
   const header=el('div',{display:'flex',alignItems:'center',gap:'6px'},content);
   const device=el('span',{color:palette.muted,flex:'1',fontSize:'10px'},header,'LOCAL PERFORMANCE');
   const state=el('span',{fontWeight:'600'},header,'Idle');
@@ -126,7 +126,8 @@ export function addPerformanceMonitor(node,{app,palette}){
   const note=el('span',{display:'none',color:'#D9BF64',fontSize:'10px',flex:'1'},footer,'');note.setAttribute('role','status');
   const button=el('button',{background:'#292A2D',color:palette.text,border:'1px solid #494A4D',padding:'4px 8px',borderRadius:'3px',cursor:'pointer',whiteSpace:'nowrap'},footer,'Copy report');button.type='button';button.addEventListener('pointerdown',e=>e.stopPropagation());button.addEventListener('click',async e=>{e.stopPropagation();try{await navigator.clipboard.writeText(report());button.textContent='Copied';setTimeout(()=>button.textContent='Copy report',1200);}catch{button.textContent='Copy unavailable';}});
   const layout=installPanelLayout(node,'rdh_performance_panel',root,content,{
-    fallbackHeight:()=>550+(expanded?140:0)+(isSwap()?45:0)+(note.style.display!=='none'?30:0),minWidth:420,width:600
+    minHeight:()=>450+(expanded?135:0)+(isSwap()?22:0)+(note.style.display!=='none'?14:0),
+    minWidth:420,width:480,legacySize:[600,690]
   });
   const gibNumber=value=>gib(value).replace(' GiB','');
   function update(){
@@ -176,5 +177,8 @@ export function addPerformanceMonitor(node,{app,palette}){
     note.title=warning?overheadLines().join('\n')+'\nGrey dashed memory lines indicate missing telemetry. Swap I/O gaps are blank.':'';
     layout.sync();
   }
-  update();void poll();return {update,fit:layout.fit};
+  update();void poll();
+  const removed=node.onRemoved;
+  node.onRemoved=function(...args){chart.disconnect();return removed?.apply(this,args);};
+  return {update,fit:layout.fit};
 }

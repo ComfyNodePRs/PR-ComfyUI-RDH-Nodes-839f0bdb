@@ -1,27 +1,40 @@
 import assert from 'node:assert/strict';
-import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,PANEL_MARGIN} from '../web/ui-layout.js';
-let min=[320,300];const node={size:[440,450],computeSize:()=>min,setSize(size){this.size=size;}};
+import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,PANEL_MARGIN,previewViewportSize,aspectFrameSize} from '../web/ui-layout.js';
+let min=[320,300];
+const makeNode=(size,properties={})=>({size,properties,computeSize:()=>[...min],setSize(next){this.size=[...next];this.onResize?.(this.size);}});
+const node=makeNode([440,450]);
 fitNode(node,440,true);assert.deepEqual(node.size,[440,300]);
-// Restore legacy oversized workflow: preserve width, compact height.
-node.size=[500,550];fitNode(node,440,false);assert.deepEqual(node.size,[500,300]);
-node.size=[500,300];min=[320,450];assert.equal(fitChangedContent(node,300),450);assert.deepEqual(node.size,[500,450]);
-min=[320,300];fitChangedContent(node,450);assert.deepEqual(node.size,[500,300]);
-node.size=[500,700];min=[320,450];fitChangedContent(node,300);assert.deepEqual(node.size,[500,700]);
-node.flags={collapsed:true};assert.equal(fitNode(node,440),null);assert.deepEqual(node.size,[500,700]);
+// Store free manual width and height in serializable node properties.
+node.setSize([760,680]);assert.deepEqual(node.properties.rdhResponsiveLayout.userSize,[760,680]);
+node.size=[760,680];fitNode(node,440,false);assert.deepEqual(node.size,[760,680]);
+// Content can demand more room temporarily; the author's preferred size returns when it fits again.
+min=[320,720];assert.equal(fitChangedContent(node,300),720);assert.deepEqual(node.size,[760,720]);
+min=[320,300];fitChangedContent(node,720);assert.deepEqual(node.size,[760,680]);
+// Collapse and reopen retain the saved user dimensions.
+node.flags={collapsed:true};assert.equal(fitNode(node,440),null);assert.deepEqual(node.size,[760,680]);
+node.flags.collapsed=false;fitNode(node,440);assert.deepEqual(node.size,[760,680]);
+// Existing legacy default dimensions compact while unknown restored sizes are preserved.
+const legacy=makeNode([600,690]);fitNode(legacy,480,false,[600,690]);assert.deepEqual(legacy.size,[600,300]);
+const restored=makeNode([830,740],{rdhResponsiveLayout:{version:1,mode:'user',userSize:[830,740],initialized:true}});fitNode(restored,480);assert.deepEqual(restored.size,[830,740]);
+// Free width-only and height-only sizing remains bounded by content minimums.
+restored.setSize([980,740]);assert.deepEqual(restored.size,[980,740]);
+restored.setSize([980,260]);fitChangedContent(restored,300);assert.deepEqual(restored.size,[980,300]);
+assert.equal(previewViewportSize(300,300),160);assert.equal(previewViewportSize(95,150),95);assert.equal(previewViewportSize(40,40),76);
+assert.deepEqual(aspectFrameSize(512,768,160),{width:104,height:156});
 assert.equal(stageLabelPlacement(490,500,10,12,true).anchor,'end');
 assert.equal(stageLabelPlacement(100,500,10,12,true).anchor,'start');
 assert.ok(stageLabelPlacement(490,500,10,12,false).x<490);
 let widget;
-const panelNode={size:[440,690],flags:{},computeSize(){return [200,widget.computeSize()[1]+30];},setSize(s){this.size=s;},addDOMWidget(n,t,e,options){widget={options};return widget;}};
+const panelNode={size:[600,690],properties:{},flags:{},computeSize(){return [200,widget.options.getMinHeight()+30];},setSize(s){this.size=[...s];this.onResize?.(s);},addDOMWidget(n,t,e,options){widget={options};return widget;}};
 const content={offsetHeight:400,scrollHeight:400};
-const layout=installPanelLayout(panelNode,'test',{},content,{fallbackHeight:550,minWidth:420,width:600});
-layout.fit();assert.deepEqual(panelNode.size,[440,442]);
+const layout=installPanelLayout(panelNode,'test',{},content,{minHeight:400,minWidth:420,width:480,legacySize:[600,690]});
+layout.fit(false);assert.deepEqual(panelNode.size,[600,438]);
 assert.equal(widget.options.margin,PANEL_MARGIN);
-assert.ok(widget.computeSize()[1]+4-2*PANEL_MARGIN>=400);
-content.offsetHeight=550;content.scrollHeight=550;layout.sync();assert.equal(panelNode.size[1],592);
-content.offsetHeight=400;content.scrollHeight=400;layout.sync();assert.equal(panelNode.size[1],442);
-panelNode.flags.collapsed=true;content.offsetHeight=0;content.scrollHeight=0;layout.sync();assert.equal(panelNode.size[1],442);
-panelNode.flags.collapsed=false;content.offsetHeight=400;content.scrollHeight=400;layout.sync();assert.equal(panelNode.size[1],442);
+assert.equal(widget.computeSize,undefined);assert.equal(widget.options.getMaxHeight(),Number.POSITIVE_INFINITY);
+assert.ok(panelNode.computeSize()[1]>=400);
+panelNode.setSize([900,760]);layout.sync();assert.deepEqual(panelNode.size,[900,760]);
+panelNode.flags.collapsed=true;layout.sync();assert.deepEqual(panelNode.size,[900,760]);
+panelNode.flags.collapsed=false;layout.sync();assert.deepEqual(panelNode.size,[900,760]);
 const originalImage=globalThis.Image;
 try {
   globalThis.Image=class {complete=true;naturalWidth=20;naturalHeight=20;addEventListener(){}};

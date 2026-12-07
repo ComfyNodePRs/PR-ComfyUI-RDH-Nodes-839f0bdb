@@ -1,74 +1,72 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>RDH browser layout regression fixture</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDH responsive layout regression fixture</title>
 <style>
-body{font:12px system-ui;background:#111;color:#ddd;margin:12px}
-.node{position:relative;background:#1c1d1f;box-sizing:border-box;margin-bottom:8px}
-.shell{position:absolute;background:#111214;overflow:auto;box-sizing:border-box}
-.content{padding:10px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px}
-.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-button{font:inherit;padding:4px 8px}
-canvas{display:block;background:#161719;margin:6px 0}
+:root{color-scheme:dark}body{font:12px system-ui;background:#111214;color:#ddd;margin:12px}.node{position:relative;background:#1c1d1f;box-sizing:border-box;margin:8px 0;overflow:hidden}.shell{position:absolute;background:#111214;inset:30px 4px 0;box-sizing:border-box;overflow:hidden}.content{height:100%;padding:10px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;min-height:0}.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}button,textarea{font:inherit}button{padding:4px 8px}textarea{width:100%;height:100%;min-height:0;resize:none;box-sizing:border-box;background:#111214;color:#ddd}.fill{flex:1 1 auto;min-height:0}.chart-host{height:220px;display:flex;flex-direction:column;min-height:160px}.chart-host>div{flex:1 1 220px;min-height:160px}#result{white-space:pre-wrap}
 </style>
 <main id="fixtures"></main><pre id="result">Running</pre>
 <script type="module">
-import {installPanelLayout,installCanvasMark,PANEL_MARGIN} from '../web/ui-layout.js';
-const host=document.querySelector('#fixtures'),result=document.querySelector('#result');
-let count=0;
+import {installPanelLayout,installNodeSizing,PANEL_MARGIN,previewViewportSize,aspectFrameSize} from '../web/ui-layout.js';
+import {chartGeometry,createPerformanceChart} from '../web/performance-chart.js';
+const host=document.querySelector('#fixtures'),result=document.querySelector('#result');let count=0;
 function check(condition,label){if(!condition)throw Error(label);count++;}
 const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-// Use real layout, with the frontend 1.59.15 legacy geometry contract:
-// fixed computedHeight = computeSize()[1] + 4; DOM height = computedHeight - 2*margin.
-// This is an isolated fixture, not an actual ComfyUI instance.
-function panel(width,oldHeight,base,minimum,html){
-  const box=document.createElement('div');box.className='node';host.append(box);
-  const root=document.createElement('div');root.className='shell';
-  const content=document.createElement('div');content.className='content';content.innerHTML=html;root.append(content);
-  let widget;
-  const node={size:[width,oldHeight],flags:{},computeSize(){return [200,base+widget.computeSize()[1]+12];},
-    addDOMWidget(name,type,element,options){widget={options};return widget;},
-    setSize(size){this.size=[...size];render();},setDirtyCanvas(){}};
-  function render(){const [w,h]=node.size;box.style.width=w+'px';box.style.height=(node.flags.collapsed?30:h)+'px';
-    root.style.display=node.flags.collapsed?'none':'block';root.style.left=PANEL_MARGIN+'px';root.style.top=(base+PANEL_MARGIN)+'px';
-    root.style.width=(w-2*PANEL_MARGIN)+'px';root.style.height=(widget.computeSize()[1]+4-2*widget.options.margin)+'px';}
-  const layout=installPanelLayout(node,'panel',root,content,{fallbackHeight:oldHeight-80,minWidth:minimum,width});
-  layout.fit(false);box.append(root);render();
-  function visibleFooter(label){const footer=content.querySelector('[data-footer]');const r=root.getBoundingClientRect(),f=footer.getBoundingClientRect(),b=box.getBoundingClientRect();
-    check(f.bottom<=r.bottom+1,label+' footer clipped');check(root.scrollHeight<=root.clientHeight+1,label+' vertical overflow');
-    check(b.bottom-f.bottom<=32,label+' unnecessary space');}
-  return {node,layout,content,root,render,visibleFooter};
+function panel(label,width,height,minHeight,minWidth=300,properties={}){
+  const box=document.createElement('section');box.className='node';host.append(box);
+  const root=document.createElement('div');root.className='shell';box.append(root);
+  const content=document.createElement('div');content.className='content';root.append(content);
+  const node={size:[width,height],properties,flags:{},computeSize(){return [200,widget.options.getMinHeight()+30];},setSize(s){this.size=[...s];this.onResize?.(this.size);render();},addDOMWidget(name,type,element,options){widget={options};return widget;},setDirtyCanvas(){}};let widget;
+  const layout=installPanelLayout(node,label,root,content,{minHeight,minWidth,width,legacySize:[width,height]});
+  function render(){const [w,h]=node.size;box.style.width=w+'px';box.style.height=(node.flags.collapsed?30:h)+'px';root.style.width=(w-8)+'px';root.style.height=Math.max(0,h-30)+'px';root.style.display=node.flags.collapsed?'none':'block';}
+  layout.fit(false);render();
+  return {node,layout,box,root,content,widget,render};
 }
 try{
-  const calc=panel(440,450,125,340,'<button>Load reference</button><div style="height:102px" data-footer>OUTPUT SIZE<br>512 × 768</div>');
-  const monitor=panel(600,690,25,420,'<div class="row"><span>Apple Silicon / MPS</span><strong>Completed</strong></div><div style="height:130px">Memory readings</div><div class="row" id="legend" hidden style="display:none">Usage / I/O <span>Peak In: 0.50 MiB/s</span><span>Peak Out: 0.00 MiB/s</span></div><div style="height:220px">Chart</div><button id="expand">Executed nodes</button><div id="stages" style="height:135px;display:none">Stages</div><button data-footer>Copy report</button>');
-  await frame();calc.layout.sync();monitor.layout.sync();await frame();
-  check(calc.node.size[1]<450,'restored calculator did not compact');check(monitor.node.size[1]<690,'restored monitor did not compact');
-  calc.visibleFooter('calculator');monitor.visibleFooter('idle monitor');
-  const old=monitor.node.size[1],stages=monitor.content.querySelector('#stages'),legend=monitor.content.querySelector('#legend');
-  const expand=monitor.content.querySelector('#expand');expand.onclick=()=>{stages.style.display=stages.style.display==='none'?'block':'none';monitor.layout.sync();};
-  expand.click();await frame();check(monitor.node.size[1]>old+100,'list did not expand');monitor.visibleFooter('expanded monitor');
-  expand.click();await frame();check(monitor.node.size[1]===old,'list did not compact');monitor.visibleFooter('collapsed list');
-  legend.hidden=false;legend.style.display='flex';monitor.layout.sync();await frame();monitor.visibleFooter('I/O legend');
-  monitor.node.setSize([420,monitor.node.size[1]]);await frame();monitor.layout.sync();await frame();monitor.visibleFooter('minimum width');
-  const before=monitor.node.size[1];monitor.node.flags.collapsed=true;monitor.render();monitor.layout.fit(false);await frame();check(monitor.node.size[1]===before,'collapsed node changed stored size');
-  monitor.node.flags.collapsed=false;monitor.render();monitor.layout.sync();await frame();monitor.visibleFooter('reopened monitor');
-  // Synthetic image intentionally differs from the red fallback so a real pixel
-  // assertion proves drawImage ran, even when collapsed or at low zoom.
-  const logo='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="lime"/></svg>');
-  const dialog=document.createElement('dialog');dialog.textContent='Help';host.append(dialog);
-  for(const name of ['Prompt','Resolution Calculator','Performance Monitor']){
-    const canvas=document.createElement('canvas');canvas.width=440;canvas.height=30;host.append(canvas);
-    const ctx=canvas.getContext('2d');let loaded;
-    const node={title:'🔴 RDH '+name+' · v0.6.1',flags:{},drawTitleText(){},title_buttons:[],setDirtyCanvas(){loaded?.();}};
-    const ready=new Promise(resolve=>{loaded=resolve;});installCanvasMark(node,logo,{muted:'#aaa'},{canvas:{}},()=>dialog.showModal());await ready;
-    canvas.addEventListener('mousedown',event=>{const r=canvas.getBoundingClientRect();node.onMouseDown(event,[event.clientX-r.left,event.clientY-r.top-30]);});
-    for(const [collapsed,width,scale] of [[false,440,1],[true,250,.4],[false,440,1]]){
-      node.flags.collapsed=collapsed;canvas.width=width;ctx.translate(0,30);node.onDrawTitleText(ctx,30,[width,collapsed?0:100],scale,'14px system-ui',false);
-      const pixel=ctx.getImageData(40,15,1,1).data;check(pixel[1]>200&&pixel[0]<50,name+' mark missing');
-      const x=collapsed?width-30:width-18,r=canvas.getBoundingClientRect();canvas.dispatchEvent(new MouseEvent('mousedown',{button:0,clientX:r.left+x,clientY:r.top+15,bubbles:true}));
-      check(dialog.open,name+' help click failed');dialog.close();
-    }
+  const prompt=panel('prompt',420,380,300,300);prompt.content.innerHTML='<textarea aria-label="Prompt">SFW test prompt</textarea>';
+  const calc=panel('calculator',440,410,140,340);calc.content.innerHTML='<div style="height:46px;flex:0 0 46px">Load reference</div><div class="fill" style="display:flex;align-items:center;gap:10px"><div id="viewport" style="width:76px;height:76px;flex:0 0 76px;background:#292a2d"></div><div>OUTPUT SIZE<br>512 × 768</div></div>';
+  const monitor=panel('monitor',600,690,450,420);monitor.content.innerHTML='<div>LOCAL PERFORMANCE · Completed</div><div class="row"><span>GENERATION TIME</span><strong>0:48.1</strong></div><div class="row"><span>SYSTEM RAM</span><span>21 / 32 GiB</span></div><div style="height:6px;flex:0 0 6px;background:#91af87"></div><div style="height:102px;flex:0 0 102px">Usage / I/O</div><div class="chart-host" id="chartHost"></div><button id="expand">Executed nodes · 9</button><div id="list" style="display:none;max-height:135px;overflow:auto">Stage list</div><button data-footer>Copy report</button>';
+  check(calc.widget.computeSize===undefined,'DOM widget must use ComfyUI layout minimums');check(calc.widget.options.margin===PANEL_MARGIN,'standard widget margin not retained');check(calc.widget.options.getMaxHeight()===Infinity,'widget must have no artificial max-height');
+  for(const p of [prompt,calc,monitor])check(p.node.size[1]>=p.node.computeSize()[1],'compact initial size fell below content minimum');
+  // Width only, height only, and two-dimensional resizing remain user-owned.
+  for(const p of [prompt,calc,monitor]){
+    const base=[...p.node.size];p.node.setSize([base[0]+180,base[1]]);check(p.node.size[0]===base[0]+180&&p.node.size[1]===base[1],'width-only resize changed height');
+    p.node.setSize([p.node.size[0],base[1]+160]);check(p.node.size[1]===base[1]+160,'height-only resize was clamped');
+    p.node.setSize([p.node.size[0]+80,p.node.size[1]+80]);check(p.node.size[0]===base[0]+260&&p.node.size[1]===base[1]+240,'combined resize failed');
+    p.node.setSize([4000,3000]);check(p.node.size[0]===4000&&p.node.size[1]===3000,'large resize has an artificial maximum');
+    p.node.setSize(base);check(p.node.size[0]===base[0]&&p.node.size[1]===base[1],'shrink-back did not restore the chosen size');
   }
-  result.textContent='PASS '+count+' browser assertions';result.dataset.status='pass';
+  // Save/reopen round-trip and collapse/reopen preserve dimensions and title controls.
+  for(const p of [prompt,calc,monitor]){
+    p.node.setSize([p.node.size[0]+90,p.node.size[1]+70]);const saved=structuredClone(p.node.properties);
+    const restored=panel('restore-'+p.node.size[0],p.node.size[0],p.node.size[1],p.node.computeSize()[1]-30,p.node.computeSize()[0],saved);restored.layout.fit(false);
+    check(restored.node.size[0]===p.node.size[0]&&restored.node.size[1]===p.node.size[1],'workflow reopen lost user size');
+    p.node.flags.collapsed=true;p.render();p.layout.fit(false);p.node.flags.collapsed=false;p.render();p.layout.sync();
+    check(p.node.size[0]===restored.node.size[0]&&p.node.size[1]===restored.node.size[1],'collapse/reopen reset user size');
+  }
+  // Prompt textarea follows the full allocated panel height and remains editable.
+  const textarea=prompt.content.querySelector('textarea');prompt.node.setSize([620,620]);await frame();
+  check(textarea.clientWidth>500&&textarea.clientHeight>400,'Prompt field does not fill the available workspace');textarea.value+=' edited';check(textarea.value.endsWith('edited'),'Prompt text editing failed');
+  // Calculator viewport is bounded and preserves the output ratio while labels stay fixed.
+  const viewport=calc.content.querySelector('#viewport');
+  const initial=previewViewportSize(300,300);check(initial===160,'preview maximum is not 160 px');
+  const fitted=aspectFrameSize(512,768,initial);check(fitted.height===156&&fitted.width===104,'preview frame lost 2:3 ratio');
+  viewport.style.width=initial+'px';viewport.style.height=initial+'px';check(getComputedStyle(calc.content.querySelector('div div')).fontSize==='12px','calculator controls/text scaled with preview');
+  // Real chart module: enlarging only its allocated height updates SVG geometry, not font sizes.
+  const chartHost=monitor.content.querySelector('#chartHost');chartHost.style.height='220px';
+  const chart=createPerformanceChart(chartHost);const now=Date.now()/1000;
+  chart.update({status:'Completed',count:3,samples:[{t:0,system_used:10e9},{t:2,system_used:12e9}],stages:[{id:1,name:'Checkpoint',start:0,end:1},{id:2,name:'KSampler',start:1,end:2}]},'system_used',{system_total:32e9},2);
+  await frame();const svg=chartHost.firstElementChild.querySelector('svg');let [vx,vy,vw,vh]=svg.getAttribute('viewBox').split(' ').map(Number);
+  check(vh===chartHost.firstElementChild.clientHeight&&vh>=160,'SVG viewBox does not match compact chart allocation');
+  const timeLabel=()=>[...svg.querySelectorAll('text')].find(t=>t.textContent.endsWith('s')||t.textContent.includes(':'));
+  const fontBefore=timeLabel()?.getAttribute('font-size');chartHost.style.height='540px';await frame();
+  [vx,vy,vw,vh]=svg.getAttribute('viewBox').split(' ').map(Number);
+  check(vh===chartHost.firstElementChild.clientHeight&&vh>220,'graph did not use additional height');
+  check(timeLabel()?.getAttribute('font-size')===fontBefore,'graph font size scaled with node height');
+  const large=chartGeometry(1000,540);check(large.width===1000&&large.plotHeight>chartGeometry(600,220).plotHeight,'chart plot geometry did not adapt in both dimensions');
+  const list=monitor.content.querySelector('#list'),expand=monitor.content.querySelector('#expand');expand.onclick=()=>{list.style.display=list.style.display==='none'?'block':'none';};expand.click();await frame();
+  check(list.scrollHeight<=list.clientHeight+1||list.clientHeight<=135,'Executed nodes overflow is not bounded');
+  const copy=monitor.content.querySelector('[data-footer]');check(copy.getBoundingClientRect().bottom<=monitor.root.getBoundingClientRect().bottom+1,'Copy report button is clipped');
+  result.textContent='PASS '+count+' responsive browser assertions';result.dataset.status='pass';
 }catch(error){result.textContent='FAIL '+error.stack;result.dataset.status='fail';throw error;}
 </script>

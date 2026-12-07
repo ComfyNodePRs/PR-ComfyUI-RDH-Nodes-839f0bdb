@@ -3,17 +3,23 @@ import {gib,chartLoadColor,memoryLimit,zoomRange,panRange,markerGroups,stageDura
 const NS='http://www.w3.org/2000/svg';
 function svgEl(tag,attrs,parent,text){const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!=null)n.textContent=text;parent.appendChild(n);return n;}
 const fmt=s=>s<10?`${s.toFixed(2)}s`:s<60?`${s.toFixed(1)}s`:`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+export function chartGeometry(width,height){
+  width=Math.max(230,Number.isFinite(width)?width:500);height=Math.max(160,Number.isFinite(height)?height:220);
+  const L=44,R=10,T=17,B=height-88,trackY=B+7,timeY=height-6;
+  return {width,height,L,R,T,B,trackY,timeY,plotWidth:width-L-R,plotHeight:B-T};
+}
 export function createPerformanceChart(parent){
-  const wrap=document.createElement('div');Object.assign(wrap.style,{position:'relative',width:'100%',flexShrink:'0',height:'220px',touchAction:'none'});parent.appendChild(wrap);
+  const wrap=document.createElement('div');Object.assign(wrap.style,{position:'relative',width:'100%',minHeight:'160px',flex:'1 1 220px',alignSelf:'stretch',touchAction:'none'});parent.appendChild(wrap);
   const svg=document.createElementNS(NS,'svg');svg.setAttribute('width','100%');svg.setAttribute('height','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','Memory over time and execution timeline');wrap.appendChild(svg);
   const tip=document.createElement('div');Object.assign(tip.style,{display:'none',position:'absolute',top:'4px',left:'4px',right:'4px',background:'#222426',border:'1px solid #494A4D',padding:'6px',fontSize:'10px',whiteSpace:'pre-line',pointerEvents:'none',zIndex:'2',maxHeight:'135px',overflow:'hidden'});wrap.appendChild(tip);
-  let current=null,metric='system_used',snapshot={},total=1,range=null,drag=null,selected=-1,lastWidth=0;
-  const L=44,R=10,T=17,B=132,trackY=139;
+  let current=null,metric='system_used',snapshot={},total=1,range=null,drag=null,selected=-1,lastWidth=0,lastHeight=0;
+  const L=44,R=10,T=17;
   function getRange(){return range??[0,total];}
   function hide(){tip.style.display='none';}
   function draw(){
-    const width=Math.max(230,wrap.clientWidth||500),pw=width-L-R;lastWidth=width;svg.setAttribute('viewBox',`0 0 ${width} 220`);svg.replaceChildren();
-    if(!current){svgEl('text',{x:width/2,y:100,'text-anchor':'middle',fill:'#A3A4A7','font-size':11},svg,'Run a workflow to record memory and node timings');return;}
+    const {width,height,L,R,T,B,trackY,timeY,plotWidth:pw}=chartGeometry(wrap.clientWidth||500,wrap.clientHeight||220);
+    lastWidth=width;lastHeight=height;svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.replaceChildren();
+    if(!current){svgEl('text',{x:width/2,y:height/2,'text-anchor':'middle',fill:'#A3A4A7','font-size':11},svg,'Run a workflow to record memory and node timings');return;}
     const [a,b]=getRange(),span=Math.max(.001,b-a),x=t=>L+(t-a)/span*pw;
     const samples=current.samples??[],io=metric==='swap_io',limit=memoryLimit(metric,snapshot);
     const maxValue=samples.reduce((m,p)=>Math.max(m,p[metric]??0),0);
@@ -53,11 +59,11 @@ export function createPerformanceChart(parent){
       if(short){svgEl('circle',{cx:xx,cy:trackY+4,r:2.5,fill:'#C6C7C8'},svg);const labelText=shown.length>12?shown.slice(0,10)+'…':shown;const pos=stageLabelPlacement(xx,width,R,labelText.length,true);if(xx-labelEnd>13&&(avail>7||pos.anchor==='end')){const angle=pos.anchor==='end'?-55:55;svgEl('text',{transform:`translate(${pos.x} ${trackY+14}) rotate(${angle})`,'text-anchor':pos.anchor,fill:'#B8B9BB','font-size':9},svg,labelText);labelEnd=xx+27;}}
       else{const pos=stageLabelPlacement(xx,width,R,shown.length,false);svgEl('text',{x:pos.x,y:trackY+20,'text-anchor':pos.anchor,fill:'#C6C7C8','font-size':10},svg,shown);labelEnd=pos.x+shown.length*2.7;}
       // A generous transparent target changes no time geometry. Adjacent short stages share a marker.
-      const target=svgEl('rect',{x:Math.max(L,xx-Math.max(8,(g.right-g.x)/2)),y:trackY-3,width:Math.min(pw,Math.max(16,g.right-g.x)),height:54,fill:'transparent'},svg);
+      const target=svgEl('rect',{x:Math.max(L,xx-Math.max(8,(g.right-g.x)/2)),y:trackY-3,width:Math.min(pw,Math.max(16,g.right-g.x)),height:Math.max(16,height-trackY-3),fill:'transparent'},svg);
       target.style.cursor='pointer';const text=ss.slice(0,15).map(s=>`${s.name} [${s.id}] · ${fmt(stageDuration(s,total))}`).join('\n')+(ss.length>15?'\nMore in Executed nodes':'');svgEl('title',{},target,text);
       target.addEventListener('pointerenter',()=>{tip.textContent=text;tip.style.display='block';});target.addEventListener('pointerleave',hide);target.addEventListener('click',e=>{e.stopPropagation();selected=g.indices[0];draw();tip.textContent=text;tip.style.display='block';});
     }
-    for(let i=0;i<=4;i++){const t=a+(b-a)*i/4;svgEl('text',{x:x(t),y:214,'text-anchor':i===0?'start':i===4?'end':'middle',fill:'#A3A4A7','font-size':9},svg,fmt(t));}
+    for(let i=0;i<=4;i++){const t=a+(b-a)*i/4;svgEl('text',{x:x(t),y:timeY,'text-anchor':i===0?'start':i===4?'end':'middle',fill:'#A3A4A7','font-size':9},svg,fmt(t));}
     if(!samples.some(p=>io?swapSeries.some(({key})=>Number.isFinite(p[key])):Number.isFinite(p[metric])))svgEl('text',{x:width/2,y:80,'text-anchor':'middle',fill:'#A3A4A7','font-size':11},svg,io?'No measured Swap I/O intervals':'No samples for this metric');
   }
   function fraction(e){const r=svg.getBoundingClientRect();return Math.max(0,Math.min(1,((e.clientX-r.left)*lastWidth/r.width-L)/(lastWidth-L-R)));}
@@ -67,6 +73,8 @@ export function createPerformanceChart(parent){
   for(const event of ['pointerup','pointercancel','lostpointercapture'])wrap.addEventListener(event,()=>{drag=null;});
   wrap.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();range=null;selected=-1;hide();draw();});
   wrap.addEventListener('mouseleave',hide);
+  let resizeObserver=null;
+  if(typeof ResizeObserver==='function'){resizeObserver=new ResizeObserver(()=>draw());resizeObserver.observe(wrap);}
   let lastSignature='';
-  return {update(run,key,s,elapsed){if(run!==current){range=null;selected=-1;hide();lastSignature='';}current=run;metric=key;snapshot=s;total=Math.max(.05,elapsed??0);if(range){range=panRange(...range,total,0);}const sig=[key,run?.status,run?.count,run?.stages?.length,Math.floor(total),wrap.clientWidth,memoryLimit(key,s)].join(':');if(sig!==lastSignature){lastSignature=sig;draw();}},select(index){selected=index;const st=current?.stages[index];if(st){const [a,b]=getRange();if(st.start<a||(st.end??total)>b)range=null;}draw();}};
+  return {update(run,key,s,elapsed){if(run!==current){range=null;selected=-1;hide();lastSignature='';}current=run;metric=key;snapshot=s;total=Math.max(.05,elapsed??0);if(range){range=panRange(...range,total,0);}const sig=[key,run?.status,run?.count,run?.stages?.length,Math.floor(total),wrap.clientWidth,wrap.clientHeight,memoryLimit(key,s)].join(':');if(sig!==lastSignature){lastSignature=sig;draw();}},select(index){selected=index;const st=current?.stages[index];if(st){const [a,b]=getRange();if(st.start<a||(st.end??total)>b)range=null;}draw();},disconnect(){resizeObserver?.disconnect();}};
 }

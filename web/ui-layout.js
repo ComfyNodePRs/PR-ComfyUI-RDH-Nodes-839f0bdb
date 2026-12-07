@@ -2,73 +2,146 @@
 // The legacy canvas deducts 2*margin from computedHeight; reserve that space.
 export const PANEL_MARGIN = 4;
 const collapsed = node => Boolean(node.collapsed || node.flags?.collapsed);
+const layoutStates = new WeakMap();
 
-export function fitNode(node, width, fresh = false) {
+function dimensions(value) {
+  return Array.isArray(value) && value.length >= 2 && value.slice(0,2).every(Number.isFinite)
+    ? value.slice(0,2) : null;
+}
+
+function layoutState(node, width, legacySize) {
+  let state=layoutStates.get(node);
+  if(state)return state;
+  node.properties??={};
+  let saved=node.properties.rdhResponsiveLayout;
+  if(!saved || typeof saved!=='object' || Array.isArray(saved)) {
+    saved={version:1,mode:'auto',autoWidth:width};
+    node.properties.rdhResponsiveLayout=saved;
+  }
+  state={data:saved,internal:false,legacySize:dimensions(legacySize)};
+  const originalCompute=node.computeSize;
+  if(originalCompute)node.computeSize=function(...args){
+    const size=originalCompute.apply(this,args);
+    if(size)size[0]=Math.max(size[0]??0,width??0);
+    return size;
+  };
+  const originalResize=node.onResize;
+  node.onResize=function(...args){
+    const result=originalResize?.apply(this,args);
+    if(!state.internal && dimensions(this.size)){
+      state.data.version=1;
+      state.data.mode='user';
+      state.data.userSize=dimensions(this.size);
+    }
+    return result;
+  };
+  layoutStates.set(node,state);
+  return state;
+}
+
+function applySize(node,size,state){
+  if(size[0]===node.size?.[0] && size[1]===node.size?.[1])return;
+  state.internal=true;
+  try {
+    if(node.setSize)node.setSize(size);
+    else node.size=[...size];
+    node.arrange?.();
+    node.setDirtyCanvas?.(true,true);
+  } finally {state.internal=false;}
+}
+
+function sameSize(a,b){
+  return a&&b&&Math.abs(a[0]-b[0])<=2&&Math.abs(a[1]-b[1])<=2;
+}
+
+export function fitNode(node, width, fresh = false, legacySize = null) {
   if (collapsed(node)) return null;
   const minimum = node.computeSize?.();
   if (!minimum || !node.setSize) return null;
-  const [w,h] = minimum, current = node.size ?? [0,0];
-  const next = [Math.max(w,fresh?width:current[0]||width),h];
-  if (next[0] !== current[0] || next[1] !== current[1]) node.setSize(next);
-  node.setDirtyCanvas?.(true,true);
-  return h;
+  const [minWidth,minHeight]=minimum,current=dimensions(node.size)??[0,0];
+  const state=layoutState(node,width,legacySize),data=state.data;
+  const savedUserSize=dimensions(data.userSize);
+  if(fresh){
+    data.mode='auto';data.autoWidth=Math.max(width??0,minWidth);delete data.userSize;
+  }else if(savedUserSize){
+    data.mode='user';
+  }else if(state.legacySize&&sameSize(current,state.legacySize)){
+    data.mode='auto';data.autoWidth=Math.max(current[0],width??0,minWidth);
+  }else if(!data.initialized && current[0]>0 && current[1]>0){
+    // Unknown restored dimensions may be intentional. Preserve them once and
+    // remember that preference for future updates and workflow reopenings.
+    data.mode='user';data.userSize=current;
+  }else if(!data.autoWidth){
+    data.mode='auto';data.autoWidth=Math.max(current[0],width??0,minWidth);
+  }
+  data.initialized=true;
+  const preferred=data.mode==='user'?dimensions(data.userSize):[data.autoWidth??width??0,minHeight];
+  const next=[Math.max(minWidth,preferred?.[0]??current[0]),Math.max(minHeight,preferred?.[1]??minHeight)];
+  applySize(node,next,state);
+  return minHeight;
 }
 
 export function fitChangedContent(node, previousMin) {
   if (collapsed(node)) return previousMin;
-  const minimum = node.computeSize?.(), current = node.size;
+  const minimum = node.computeSize?.(), current = dimensions(node.size);
   if (!minimum || !current || !node.setSize) return previousMin;
-  const [w,h] = minimum;
-  const fitted = Number.isFinite(previousMin) && Math.abs(current[1]-previousMin) <= 12;
-  const next = [Math.max(w,current[0]),fitted?h:Math.max(h,current[1])];
-  if (next[0] !== current[0] || next[1] !== current[1]){
-    node.setSize(next);
-    node.setDirtyCanvas?.(true,true);
-  }
-  return h;
+  const [minWidth,minHeight]=minimum,state=layoutStates.get(node);
+  if(!state)return previousMin;
+  const data=state.data;
+  const preferred=data.mode==='user'?dimensions(data.userSize):[data.autoWidth??current[0],minHeight];
+  const next=[Math.max(minWidth,preferred?.[0]??current[0]),Math.max(minHeight,preferred?.[1]??minHeight)];
+  applySize(node,next,state);
+  return minHeight;
 }
 
-// Natural content sits inside a separate scrollable shell: measuring the
-// allocated outer widget would cause feedback loops and hide clipped controls.
-export function installPanelLayout(node,name,root,content,{fallbackHeight,minWidth,width}) {
-  let lastMeasured=null,previousMin=null,pendingFit=true;
-  const panelHeight=()=>{
-    if(!collapsed(node)){
-      const measured=Math.max(content.offsetHeight||0,content.scrollHeight||0);
-      if(measured>0)lastMeasured=measured;
-    }
-    const fallback=typeof fallbackHeight==='function'?fallbackHeight():fallbackHeight;
-    return Math.ceil((lastMeasured??fallback)+2*PANEL_MARGIN+4);
+export function installNodeSizing(node,{minWidth,width,legacySize}={}){
+  layoutState(node,minWidth??width,legacySize);
+  let previousMin=null;
+  return {
+    fit(fresh=false){previousMin=fitNode(node,width,fresh,legacySize);return previousMin;},
+    sync(){previousMin=fitChangedContent(node,previousMin);return previousMin;}
   };
+}
+
+// A content minimum is separate from the allocated widget height. Callers
+// should supply intrinsic content dimensions, never the stretched shell.
+export function installPanelLayout(node,name,root,content,{fallbackHeight,minHeight,minWidth,width,legacySize}) {
+  let previousMin=null;
+  const contentMinimum=()=>{
+    const value=typeof minHeight==='function'?minHeight():minHeight;
+    if(Number.isFinite(value))return value;
+    const fallback=typeof fallbackHeight==='function'?fallbackHeight():fallbackHeight;
+    if(Number.isFinite(fallback))return fallback;
+    return Math.max(content.scrollHeight||0,content.offsetHeight||0);
+  };
+  const panelHeight=()=>Math.ceil(contentMinimum()+2*PANEL_MARGIN);
   const widget=node.addDOMWidget(name,'rdh_preview',root,{
-    serialize:false,hideOnZoom:true,margin:PANEL_MARGIN,getMinHeight:panelHeight,getMaxHeight:panelHeight
+    serialize:false,hideOnZoom:true,margin:PANEL_MARGIN,
+    getMinHeight:panelHeight,getMaxHeight:()=>Number.POSITIVE_INFINITY
   });
   widget.serialize=false;
-  widget.computeSize=()=>[minWidth,panelHeight()];
-  // Legacy computeSize uses widget height but ignores its width.
-  const originalSize=node.computeSize;
-  if(originalSize)node.computeSize=function(...args){
-    const size=originalSize.apply(this,args);
-    size[0]=Math.max(size[0],minWidth);
-    return size;
-  };
+  const state=layoutState(node,minWidth??width,legacySize);
   function fit(fresh=false){
-    pendingFit=true;
     if(collapsed(node))return;
-    previousMin=fitNode(node,width,fresh);
-    pendingFit=previousMin==null;
+    previousMin=fitNode(node,width,fresh,legacySize);
   }
   function sync(){
-    if(collapsed(node))return;
-    if(pendingFit){fit();return;}
+    if(collapsed(node))return previousMin;
     previousMin=fitChangedContent(node,previousMin);
+    return previousMin;
   }
-  if(typeof ResizeObserver==='function'){
-    const observer=new ResizeObserver(sync);observer.observe(content);
-    const removed=node.onRemoved;
-    node.onRemoved=function(...args){observer.disconnect();return removed?.apply(this,args);};
-  }
-  return {fit,sync,panelHeight,widget};
+  return {fit,sync,panelHeight,widget,state};
+}
+
+export function previewViewportSize(availableWidth,availableHeight,min=76,max=160){
+  const width=Number.isFinite(availableWidth)?Math.floor(availableWidth):min;
+  const height=Number.isFinite(availableHeight)?Math.floor(availableHeight):min;
+  return Math.max(min,Math.min(max,width,height));
+}
+
+export function aspectFrameSize(width,height,viewportSize,inset=4){
+  const maxDimension=Math.max(1,width,height),inner=Math.max(0,viewportSize-inset);
+  return {width:inner*width/maxDimension,height:inner*height/maxDimension};
 }
 
 // Avoid drawing rotated labels outside the SVG viewport. Near the right edge
