@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {startRun,addSample,finishRun,swapDelta,elapsed,samplerProgress,samplerSpeed} from '../web/performance-state.js';
+let r=startRun('p',1000,{swap_used:100});
+addSample(r,{system_total:1000,system_available:200,swap_used:200,gpu_allocated:500});
+addSample(r,{system_total:1000,system_available:400,swap_used:250,gpu_allocated:400});
+assert.equal(r.peaks.system_used,800);assert.equal(r.peaks.gpu_allocated,500);assert.equal(swapDelta(r),150);
+assert.equal(samplerSpeed(r),null);samplerProgress(r,6,1,8,2000);samplerProgress(r,6,2,8,3000);samplerProgress(r,6,2,8,3500);samplerProgress(r,6,8,8,9000);
+assert.deepEqual(samplerSpeed(r),{steps:7,seconds:7,secondsPerStep:1});
+finishRun(r,'Completed',10000);assert.equal(elapsed(r,15000),9);samplerProgress(r,6,1,8,20000);assert.equal(samplerSpeed(r).steps,7);assert.equal(swapDelta(startRun('p2',0,null)),null);
+console.log('Performance state tests passed');
+
+const {beginStage,stageDuration,markerGroups,zoomRange,panRange,memoryLimit,loadColor,chartLoadColor}=await import('../web/performance-state.js');
+let q=startRun('tiny',1000,null);
+beginStage(q,'1','UNet Loader',1010);
+beginStage(q,'2','CLIP Loader',1020);
+beginStage(q,'3','VAE Loader',1030);
+beginStage(q,'4','KSampler',1050);
+addSample(q,{system_total:1000,system_available:200,gpu_allocated:500},2000);
+addSample(q,{system_total:1000,system_available:100,gpu_allocated:600},3000);
+finishRun(q,'Completed',11000);
+assert.equal(q.stages.length,4);assert.equal(q.stages[0].id,'1');assert.ok(Math.abs(stageDuration(q.stages[0],10)-.01)<1e-8);
+assert.equal(q.stages[3].end,10);assert.equal(q.samples[0].t,1);assert.equal(q.samples[1].system_used,900);
+assert.equal(q.peaks.system_used,900);assert.equal(q.samples[0].gpu_allocated,500);
+const groups=markerGroups(q.stages,0,10,500,10);assert.deepEqual(groups[0].indices,[0,1,2]);assert.equal(groups[1].indices[0],3);assert.ok(groups[0].right<3);
+assert.deepEqual(zoomRange(0,10,10,.5,.5),[2.5,7.5]);assert.deepEqual(panRange(2.5,7.5,10,20),[5,10]);assert.deepEqual(panRange(2.5,7.5,10,-20),[0,5]);
+assert.equal(memoryLimit('gpu_allocated',{gpu_limit:500}),500);assert.equal(memoryLimit('process_rss',{system_total:1000}),1000);
+assert.equal(loadColor(79,100),'#91AF87');assert.equal(loadColor(80,100),'#D9BF64');assert.equal(loadColor(90,100),'#E45247');
+beginStage(q,'5','Ignored',12000);assert.equal(q.stages.length,4);
+console.log('20 timeline, samples, grouping, zoom and threshold assertions passed');
+
+const {mergeServerRun}=await import('../web/performance-state.js');
+const base={id:'server-p',status:'Running',elapsed:2,baseline:{swap_used:100},last:{swap_used:120},peaks:{system_used:800},count:2,samples:[{seq:1,t:.01,system_used:700},{seq:2,t:1.02,system_used:800}],events:[{seq:1,t:.05,type:'executing',data:{node:'1'}},{seq:2,t:.1,type:'executing',data:{node:'6'}},{seq:3,t:1,type:'progress',data:{node:'6',value:1,max:8}}]};
+let serverRun=mergeServerRun(null,base,15000,{},(_,id)=>`Node ${id}`,(_,id)=>id==='6');
+assert.equal(serverRun.samples.length,2);assert.equal(serverRun.stages.length,2);assert.ok(Math.abs(stageDuration(serverRun.stages[0],2)-.05)<1e-8);
+// Simulate a hidden window returning after a long delay; no frontend requests in between.
+const done={...base,status:'Completed',elapsed:8,count:8,samples:[...base.samples,...Array.from({length:6},(_,i)=>({seq:i+3,t:i+2.01,system_used:800}))],events:[...base.events,{seq:4,t:2,type:'progress',data:{node:'6',value:2,max:8}},{seq:5,t:7,type:'progress',data:{node:'6',value:7,max:8}},{seq:6,t:7.8,type:'executing',data:{node:'7'}}],overhead:{missed:0}};
+serverRun=mergeServerRun(serverRun,done,90000,{},(_,id)=>`Node ${id}`,(_,id)=>id==='6');
+assert.equal(serverRun.count,8);assert.equal(serverRun.samples.length,8);assert.equal(serverRun.stages.length,3);assert.equal(elapsed(serverRun,100000),8);assert.equal(samplerSpeed(serverRun).secondsPerStep,1);assert.ok(Math.abs(stageDuration(serverRun.stages[1],8)-7.7)<1e-8);
+serverRun=mergeServerRun(serverRun,done,91000,{},(_,id)=>`Node ${id}`,(_,id)=>id==='6');assert.equal(serverRun.samples.length,8);assert.equal(serverRun.stages.length,3);assert.equal(serverRun.overhead.missed,0);
+const fresh=mergeServerRun(serverRun,{...base,id:'another-p'},92000,{},(_,id)=>`Node ${id}`,(_,id)=>id==='6');assert.equal(fresh.id,'another-p');assert.equal(fresh.samples.length,2);
+console.log('Server history merge, deduplication, delayed delivery and timing tests passed');
+
+const mps={device:'mps',gpu_limit:100,system_total:128};
+assert.equal(chartLoadColor(99,'gpu_managed',mps),'#91AF87');
+assert.equal(chartLoadColor(100,'gpu_managed',mps),'#91AF87');
+assert.equal(chartLoadColor(101,'gpu_managed',mps),'#D9BF64');
+assert.equal(chartLoadColor(101,'gpu_allocated',mps),'#D9BF64');
+assert.equal(chartLoadColor(120,'gpu_managed',{device:'mps'}),'#91AF87');
+assert.equal(chartLoadColor(91,'gpu_managed',{device:'cuda',gpu_limit:100}),'#E45247');
+assert.equal(chartLoadColor(120,'system_used',mps),'#E45247');

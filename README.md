@@ -111,7 +111,7 @@ I've tested these nodes on my Mac (Apple Silicon / MPS). CUDA memory metrics are
 
 ## License
 
-The code will be released under the GNU General Public License v3 (GPLv3).
+The code is licensed under the GNU General Public License, version 3 (GPLv3).
 
 You are free to:
 
@@ -121,6 +121,6 @@ You are free to:
 
 If you distribute the software, you must follow the GPLv3 terms, including keeping covered modifications under the GPL and making the corresponding source available. Private modifications do not have to be published.
 
-The Red Devil House name and brand artwork are separate from the code license. The software is provided without warranty. See the [GNU GPLv3](https://www.gnu.org/licenses/gpl-3.0.html) for the full terms.
+The Red Devil House name and brand artwork are separate from the code license. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md) for the full terms. The software is provided without warranty.
 
 [↑ Back to overview](#overview)

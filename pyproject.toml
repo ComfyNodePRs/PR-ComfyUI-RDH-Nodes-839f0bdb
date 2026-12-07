@@ -1,0 +1,16 @@
+[project]
+name = "comfyui-rdh-nodes"
+version = "0.6.1"
+description = "ComfyUI utilities for prompt editing, image resolution control and performance monitoring."
+license = { file = "LICENSE" }
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/RedDevilHouse/ComfyUI-RDH-Nodes"
+Documentation = "https://github.com/RedDevilHouse/ComfyUI-RDH-Nodes#overview"
+"Bug Tracker" = "https://github.com/RedDevilHouse/ComfyUI-RDH-Nodes/issues"
+
+[tool.comfy]
+PublisherId = "reddevilhouse"
+DisplayName = "Red Devil House Nodes"
+Icon = "https://raw.githubusercontent.com/RedDevilHouse/ComfyUI-RDH-Nodes/main/web/assets/rdh-mark.png"

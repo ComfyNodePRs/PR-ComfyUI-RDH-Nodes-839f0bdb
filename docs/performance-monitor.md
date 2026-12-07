@@ -16,7 +16,7 @@ Add the monitor before starting a run and wait for live readings. No connections
 | Metal driver / GPU allocator reserved | Metal driver allocations on MPS; CUDA allocator reserved memory on CUDA. These are different backend-specific measures. |
 | System swap | Amount of system-wide swap in use. |
 
-GPU and RSS figures are not additive. Apple Silicon uses unified physical memory. The MPS recommended GPU working-set size is reported by the backend; it is not a hard system RAM limit or a guarantee of application performance. CUDA uses the reported device memory capacity.
+GPU and RSS figures are not additive. Apple Silicon uses unified physical memory. The MPS recommended GPU working-set size is reported by the backend; it is not a hard system RAM limit or a guarantee of application performance. CUDA uses the reported device memory capacity. On MPS, GPU graph segments above the recommended working-set size are amber. Other bounded memory graphs retain the existing capacity-based colors. The numerical reference remains in Copy report and the Metal driver or GPU allocator row tooltip.
 
 ## System swap
 
