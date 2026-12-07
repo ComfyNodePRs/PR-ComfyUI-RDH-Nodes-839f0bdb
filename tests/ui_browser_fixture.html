@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>RDH browser layout regression fixture</title>
+<style>
+body{font:12px system-ui;background:#111;color:#ddd;margin:12px}
+.node{position:relative;background:#1c1d1f;box-sizing:border-box;margin-bottom:8px}
+.shell{position:absolute;background:#111214;overflow:auto;box-sizing:border-box}
+.content{padding:10px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px}
+.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+button{font:inherit;padding:4px 8px}
+canvas{display:block;background:#161719;margin:6px 0}
+</style>
+<main id="fixtures"></main><pre id="result">Running</pre>
+<script type="module">
+import {installPanelLayout,installCanvasMark,PANEL_MARGIN} from '../web/ui-layout.js';
+const host=document.querySelector('#fixtures'),result=document.querySelector('#result');
+let count=0;
+function check(condition,label){if(!condition)throw Error(label);count++;}
+const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+// Use real layout, with the frontend 1.59.15 legacy geometry contract:
+// fixed computedHeight = computeSize()[1] + 4; DOM height = computedHeight - 2*margin.
+// This is an isolated fixture, not an actual ComfyUI instance.
+function panel(width,oldHeight,base,minimum,html){
+  const box=document.createElement('div');box.className='node';host.append(box);
+  const root=document.createElement('div');root.className='shell';
+  const content=document.createElement('div');content.className='content';content.innerHTML=html;root.append(content);
+  let widget;
+  const node={size:[width,oldHeight],flags:{},computeSize(){return [200,base+widget.computeSize()[1]+12];},
+    addDOMWidget(name,type,element,options){widget={options};return widget;},
+    setSize(size){this.size=[...size];render();},setDirtyCanvas(){}};
+  function render(){const [w,h]=node.size;box.style.width=w+'px';box.style.height=(node.flags.collapsed?30:h)+'px';
+    root.style.display=node.flags.collapsed?'none':'block';root.style.left=PANEL_MARGIN+'px';root.style.top=(base+PANEL_MARGIN)+'px';
+    root.style.width=(w-2*PANEL_MARGIN)+'px';root.style.height=(widget.computeSize()[1]+4-2*widget.options.margin)+'px';}
+  const layout=installPanelLayout(node,'panel',root,content,{fallbackHeight:oldHeight-80,minWidth:minimum,width});
+  layout.fit(false);box.append(root);render();
+  function visibleFooter(label){const footer=content.querySelector('[data-footer]');const r=root.getBoundingClientRect(),f=footer.getBoundingClientRect(),b=box.getBoundingClientRect();
+    check(f.bottom<=r.bottom+1,label+' footer clipped');check(root.scrollHeight<=root.clientHeight+1,label+' vertical overflow');
+    check(b.bottom-f.bottom<=32,label+' unnecessary space');}
+  return {node,layout,content,root,render,visibleFooter};
+}
+try{
+  const calc=panel(440,450,125,340,'<button>Load reference</button><div style="height:102px" data-footer>OUTPUT SIZE<br>512 × 768</div>');
+  const monitor=panel(600,690,25,420,'<div class="row"><span>Apple Silicon / MPS</span><strong>Completed</strong></div><div style="height:130px">Memory readings</div><div class="row" id="legend" hidden style="display:none">Usage / I/O <span>Peak In: 0.50 MiB/s</span><span>Peak Out: 0.00 MiB/s</span></div><div style="height:220px">Chart</div><button id="expand">Executed nodes</button><div id="stages" style="height:135px;display:none">Stages</div><button data-footer>Copy report</button>');
+  await frame();calc.layout.sync();monitor.layout.sync();await frame();
+  check(calc.node.size[1]<450,'restored calculator did not compact');check(monitor.node.size[1]<690,'restored monitor did not compact');
+  calc.visibleFooter('calculator');monitor.visibleFooter('idle monitor');
+  const old=monitor.node.size[1],stages=monitor.content.querySelector('#stages'),legend=monitor.content.querySelector('#legend');
+  const expand=monitor.content.querySelector('#expand');expand.onclick=()=>{stages.style.display=stages.style.display==='none'?'block':'none';monitor.layout.sync();};
+  expand.click();await frame();check(monitor.node.size[1]>old+100,'list did not expand');monitor.visibleFooter('expanded monitor');
+  expand.click();await frame();check(monitor.node.size[1]===old,'list did not compact');monitor.visibleFooter('collapsed list');
+  legend.hidden=false;legend.style.display='flex';monitor.layout.sync();await frame();monitor.visibleFooter('I/O legend');
+  monitor.node.setSize([420,monitor.node.size[1]]);await frame();monitor.layout.sync();await frame();monitor.visibleFooter('minimum width');
+  const before=monitor.node.size[1];monitor.node.flags.collapsed=true;monitor.render();monitor.layout.fit(false);await frame();check(monitor.node.size[1]===before,'collapsed node changed stored size');
+  monitor.node.flags.collapsed=false;monitor.render();monitor.layout.sync();await frame();monitor.visibleFooter('reopened monitor');
+  // Synthetic image intentionally differs from the red fallback so a real pixel
+  // assertion proves drawImage ran, even when collapsed or at low zoom.
+  const logo='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="lime"/></svg>');
+  const dialog=document.createElement('dialog');dialog.textContent='Help';host.append(dialog);
+  for(const name of ['Prompt','Resolution Calculator','Performance Monitor']){
+    const canvas=document.createElement('canvas');canvas.width=440;canvas.height=30;host.append(canvas);
+    const ctx=canvas.getContext('2d');let loaded;
+    const node={title:'🔴 RDH '+name+' · v0.6.1',flags:{},drawTitleText(){},title_buttons:[],setDirtyCanvas(){loaded?.();}};
+    const ready=new Promise(resolve=>{loaded=resolve;});installCanvasMark(node,logo,{muted:'#aaa'},{canvas:{}},()=>dialog.showModal());await ready;
+    canvas.addEventListener('mousedown',event=>{const r=canvas.getBoundingClientRect();node.onMouseDown(event,[event.clientX-r.left,event.clientY-r.top-30]);});
+    for(const [collapsed,width,scale] of [[false,440,1],[true,250,.4],[false,440,1]]){
+      node.flags.collapsed=collapsed;canvas.width=width;ctx.translate(0,30);node.onDrawTitleText(ctx,30,[width,collapsed?0:100],scale,'14px system-ui',false);
+      const pixel=ctx.getImageData(40,15,1,1).data;check(pixel[1]>200&&pixel[0]<50,name+' mark missing');
+      const x=collapsed?width-30:width-18,r=canvas.getBoundingClientRect();canvas.dispatchEvent(new MouseEvent('mousedown',{button:0,clientX:r.left+x,clientY:r.top+15,bubbles:true}));
+      check(dialog.open,name+' help click failed');dialog.close();
+    }
+  }
+  result.textContent='PASS '+count+' browser assertions';result.dataset.status='pass';
+}catch(error){result.textContent='FAIL '+error.stack;result.dataset.status='fail';throw error;}
+</script>

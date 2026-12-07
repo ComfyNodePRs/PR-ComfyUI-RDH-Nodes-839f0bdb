@@ -278,6 +278,7 @@ function installBranding() {
   }
   const style=document.createElement('style');style.textContent=`
     [data-rdh-title-mark] { position:relative; }
+    [data-rdh-title-mark-custom] { padding-left:1.35em; box-sizing:border-box; }
     [data-rdh-title-mark]::before { content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:1.2em;height:1.2em;background:#161719 url("${logoURL}") center/contain no-repeat;z-index:1;pointer-events:none; }
     [data-rdh-node-scope] textarea, [data-rdh-node-scope] .comfy-multiline-input { color:#E2E2E3 !important; background-color:#111214 !important; caret-color:#E2E2E3; }
     button[data-rdh-help] { appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 18px;width:18px;height:18px;margin:0 5px 0 auto;padding:0;border:1px solid #E52626;border-radius:50%;background:transparent;color:#E52626;font:600 12px system-ui;cursor:help; }
@@ -290,11 +291,23 @@ function installBranding() {
   // Mark only our Vue nodes; remove stale markers if a DOM node is reused.
   function syncHeaders(){
     for(const title of document.querySelectorAll('[data-testid="node-title"]')) {
-      const text=title.textContent.trim();const customKind=Object.keys(names).find(k=>text.startsWith(`🔴 ${names[k]} · v`));const kind=customKind??(text==='RED DEVIL HOUSE'?'RDHBanner':null);const match=Boolean(customKind);
-      const editable=title.firstElementChild;
-      if(editable) {editable.toggleAttribute('data-rdh-title-mark',match&&!title.querySelector('input'));}
+      const text=title.textContent.trim();
       const header=title.closest('[data-testid^="node-header-"], .lg-node-header');
       if(!header)continue;
+      // Resolve the node by identity when possible, not just its default title.
+      // This preserves branding and help when the author renames a Vue node.
+      const id=header.getAttribute('data-testid')?.replace(/^node-header-/,'');
+      const graph=app.canvas?.graph??app.graph;
+      const node=id==null?null:graph?.getNodeById?.(id)??graph?._nodes?.find(n=>String(n.id)===id);
+      const nodeKind=node&&kinds.has(typeOf(node))?typeOf(node):null;
+      const defaultKind=Object.keys(names).find(k=>text.startsWith(`🔴 ${names[k]} · v`));
+      const customKind=node?nodeKind:defaultKind;
+      const kind=customKind??(text==='RED DEVIL HOUSE'?'RDHBanner':null),match=Boolean(customKind);
+      const editable=title.firstElementChild,mark=match&&!title.querySelector('input');
+      if(editable){
+        editable.toggleAttribute('data-rdh-title-mark',mark);
+        editable.toggleAttribute('data-rdh-title-mark-custom',mark&&!text.startsWith('🔴'));
+      }
       installHelpButton(header,kind,title);
       const wrapper=header.closest('[data-node-id]') ?? header.closest('.lg-node');
       if(wrapper){
