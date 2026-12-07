@@ -50,7 +50,7 @@ let pollTick,clock=10000,clipboard='',root;
 try {
   mkdirSync(join(tmp,'extension','web'),{recursive:true});mkdirSync(join(tmp,'scripts'));
   writeFileSync(join(tmp,'package.json'),'{"type":"module"}');
-  for(const name of ['performance-monitor.js','performance-state.js','performance-chart.js'])copyFileSync(new URL('../web/'+name,import.meta.url),join(tmp,'extension','web',name));
+  for(const name of ['performance-monitor.js','performance-state.js','performance-chart.js','ui-layout.js'])copyFileSync(new URL('../web/'+name,import.meta.url),join(tmp,'extension','web',name));
   writeFileSync(join(tmp,'scripts','api.js'),`export const api={clientId:'fixture',addEventListener(){},async fetchApi(){return {ok:true,json:async()=>globalThis.__rdhFixture};}};`);
   globalThis.document={hidden:false,createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),addEventListener(){}};
   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async value=>{clipboard=value;}}}});
@@ -102,7 +102,7 @@ try {
   await sampler.fire('click');
   const rect=walk(chart).find(e=>e.tagName==='rect'&&e.attributes.opacity==='0.07');assert.ok(rect);assert.ok(Number(rect.attributes.x)>44);
   await btn(root,'Copy report').fire('click');
-  for(const expected of ['Generation time: 10.00 s','Sampler progress interval average: 1.00 s/step (6 intervals)','Missed sample slots: 5 / 1020','Swap change: +12.60 GiB','Swap In peak interval rate: 10.00 MiB/s','KSampler [2]: 8.000 s (80.0% of run)'])assert.ok(clipboard.includes(expected),expected);
+  for(const expected of ['Generation time: 10.00 s','Sampler progress interval average: 1.00 s/step (6 intervals)','Missed sample slots: 5 / 1020','Swap change: +12.60 GiB','Swap In observed total: 10.00 MiB','Swap In peak interval rate: 10.00 MiB/s','KSampler [2]: 8.000 s (80.0% of run)'])assert.ok(clipboard.includes(expected),expected);
   // Material loss and stale connections remain visible, even with the concise UI.
   globalThis.__rdhFixture.run.overhead={...base.overhead,missed:51,expected:1020};pollTick();await new Promise(setImmediate);ui.update();assert.equal(status.textContent,'5.0% samples missed');assert.ok(shown(status));
   clock+=5000;ui.update();assert.equal(status.textContent,'Telemetry stale');

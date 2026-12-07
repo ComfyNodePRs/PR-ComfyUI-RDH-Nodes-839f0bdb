@@ -1,3 +1,4 @@
+import {stageLabelPlacement} from './ui-layout.js';
 import {gib,chartLoadColor,memoryLimit,zoomRange,panRange,markerGroups,stageDuration,swapSeries,swapScale} from './performance-state.js';
 const NS='http://www.w3.org/2000/svg';
 function svgEl(tag,attrs,parent,text){const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!=null)n.textContent=text;parent.appendChild(n);return n;}
@@ -49,8 +50,8 @@ export function createPerformanceChart(parent){
     for(const s of stages){if(s.start>=a&&s.start<=b)svgEl('line',{x1:x(s.start),x2:x(s.start),y1:T,y2:trackY,stroke:'#686B6D','stroke-dasharray':'3 4'},svg);const stop=s.end??total;if(stop<a||s.start>b)continue;const left=x(Math.max(a,s.start)),right=x(Math.min(b,stop));svgEl('rect',{x:left,y:trackY,width:Math.max(.3,right-left),height:8,fill:stages[selected]===s?'#D3E4B7':s.end===null?'#D9BF64':'#626568'},svg);}
     const groups=markerGroups(stages,a,b,pw,total,16);let labelEnd=-Infinity;
     for(const g of groups){const xx=L+(g.x+g.right)/2,ss=g.indices.map(i=>stages[i]);const label=ss.length>1?`${ss.length} nodes`:ss[0].name;const short=g.right-g.x<Math.max(65,label.length*5.4);const avail=Math.max(0,width-R-xx);const shown=label.length>22?label.slice(0,20)+'…':label;
-      if(short){svgEl('circle',{cx:xx,cy:trackY+4,r:2.5,fill:'#C6C7C8'},svg);if(xx-labelEnd>13&&avail>7){svgEl('text',{transform:`translate(${xx-1} ${trackY+14}) rotate(55)`,fill:'#B8B9BB','font-size':9},svg,shown.length>12?shown.slice(0,10)+'…':shown);labelEnd=xx+27;}}
-      else{svgEl('text',{x:xx,y:trackY+20,'text-anchor':'middle',fill:'#C6C7C8','font-size':10},svg,shown);labelEnd=xx+shown.length*2.7;}
+      if(short){svgEl('circle',{cx:xx,cy:trackY+4,r:2.5,fill:'#C6C7C8'},svg);const labelText=shown.length>12?shown.slice(0,10)+'…':shown;const pos=stageLabelPlacement(xx,width,R,labelText.length,true);if(xx-labelEnd>13&&(avail>7||pos.anchor==='end')){const angle=pos.anchor==='end'?-55:55;svgEl('text',{transform:`translate(${pos.x} ${trackY+14}) rotate(${angle})`,'text-anchor':pos.anchor,fill:'#B8B9BB','font-size':9},svg,labelText);labelEnd=xx+27;}}
+      else{const pos=stageLabelPlacement(xx,width,R,shown.length,false);svgEl('text',{x:pos.x,y:trackY+20,'text-anchor':pos.anchor,fill:'#C6C7C8','font-size':10},svg,shown);labelEnd=pos.x+shown.length*2.7;}
       // A generous transparent target changes no time geometry. Adjacent short stages share a marker.
       const target=svgEl('rect',{x:Math.max(L,xx-Math.max(8,(g.right-g.x)/2)),y:trackY-3,width:Math.min(pw,Math.max(16,g.right-g.x)),height:54,fill:'transparent'},svg);
       target.style.cursor='pointer';const text=ss.slice(0,15).map(s=>`${s.name} [${s.id}] · ${fmt(stageDuration(s,total))}`).join('\n')+(ss.length>15?'\nMore in Executed nodes':'');svgEl('title',{},target,text);

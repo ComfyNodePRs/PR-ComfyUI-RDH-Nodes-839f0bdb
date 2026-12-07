@@ -10,7 +10,7 @@ export function swapScale(samples){
 export function swapReport(run){
   const s=run?.swapIO;
   return [`Swap I/O source: ${s?.source??'unavailable'}`,...swapSeries.flatMap(({key,label})=>[
-    `${label} observed total: ${gib(s?.totals?.[key])}`,
+    `${label} observed total: ${swapTotal(s?.totals?.[key])}`,
     `${label} peak interval rate: ${mibRate(run?.peaks?.[key])}`,
     `${label} measured coverage: ${Number.isFinite(s?.coverage?.[key])?s.coverage[key].toFixed(2)+' s':'—'} (${s?.intervals?.[key]??0} intervals)`]),
     'Swap I/O is system-wide logical page traffic, not physical disk throughput or ComfyUI-only I/O. Totals cover valid measured intervals only; start/end edges and missing intervals are excluded.'];
@@ -35,6 +35,14 @@ export function finishRun(run,status,now) {closeStage(run,now);run.status=status
 export function swapDelta(run) {const a=run?.baseline?.swap_used,b=run?.last?.swap_used;return finite(a)&&finite(b)?b-a:null;}
 export function elapsed(run,now) {return run?Math.max(0,(run.ended??now)-run.started)/1000:null;}
 export function gib(n) {return finite(n)?`${(n/1073741824).toFixed(2)} GiB`:'—';}
+// Do not turn measured nonzero traffic into an apparent zero through rounding.
+export function swapTotal(n) {
+  if(!finite(n)||n<0)return '—';
+  if(n===0||n>=1073741824)return gib(n);
+  if(n>=1048576)return `${(n/1048576).toFixed(2)} MiB`;
+  if(n>=1024)return `${(n/1024).toFixed(2)} KiB`;
+  return `${n} B`;
+}
 export function formatRunTime(seconds) {
   if(!finite(seconds)||seconds<0)return '—';
   const tenths=Math.round(seconds*10),h=Math.floor(tenths/36000),m=Math.floor(tenths/600)%60;

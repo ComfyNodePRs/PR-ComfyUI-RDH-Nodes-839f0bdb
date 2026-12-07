@@ -3,10 +3,12 @@ import { calculateResolution, referenceRatio } from './resolution.js';
 import { bindReferenceDrop, imageLink, readReferenceSize, createImageSource, setRatioLock } from './reference-input.js';
 import { VERSION, ratioEdits } from './editor-state.js';
 import { addPerformanceMonitor } from './performance-monitor.js';
+import { fitNode, installCanvasMark } from './ui-layout.js';
 
 const kinds = new Set(['RDHPrompt','RDHResolutionCalculator','RDHPerformanceMonitor']);
 const fields = ['pixel_budget','aspect_ratio','ratio_width','ratio_height','multiple'];
 const states = new WeakMap();
+const brandedNodes = new WeakSet();
 const palette = {header:'#161719', body:'#1C1D1F', inset:'#111214', line:'#353639', text:'#E2E2E3', muted:'#A3A4A7'};
 const logoURL = new URL('./assets/rdh-mark.png', import.meta.url).href;
 const typeOf = n => n.comfyClass ?? n.type;
@@ -30,7 +32,7 @@ function smallHeader(root, label) {
 }
 function mount(node,name,root,height) {
   if (typeof node.addDOMWidget !== 'function') return;
-  const widget=node.addDOMWidget(name,'rdh_preview',root,{serialize:false,hideOnZoom:true});
+  const widget=node.addDOMWidget(name,'rdh_preview',root,{serialize:false,hideOnZoom:true,getMinHeight:()=>height,getMaxHeight:()=>height});
   widget.serialize=false; widget.computeSize=()=>[0,height];
   return widget;
 }
@@ -187,6 +189,7 @@ function addResolution(node) {
 function attach(node, fresh=false) {
   if(!kinds.has(typeOf(node))) return;
   theme(node);
+  if(!brandedNodes.has(node)){installCanvasMark(node,logoURL,palette,app);brandedNodes.add(node);}
   if(!states.has(node)) {
     if(typeOf(node)==='RDHResolutionCalculator') addResolution(node);
     else if(typeOf(node)==='RDHPerformanceMonitor') {
@@ -194,9 +197,9 @@ function attach(node, fresh=false) {
       if(state) states.set(node,state);
     }
   }
-  if(fresh) node.setSize?.(typeOf(node)==='RDHResolutionCalculator'?[440,450]:typeOf(node)==='RDHPerformanceMonitor'?[600,690]:[420,380]);
-  else if(typeOf(node)==='RDHResolutionCalculator' && node.size?.[1]<450) {node.setSize?.([node.size[0],450]);}
-  else if(typeOf(node)==='RDHPerformanceMonitor' && states.has(node) && node.size?.[1]<690) {node.setSize?.([Math.max(500,node.size[0]),690]);}
+  if(typeOf(node)==='RDHResolutionCalculator') fitNode(node,440,fresh);
+  else if(typeOf(node)==='RDHPerformanceMonitor' && states.has(node)) fitNode(node,600,fresh);
+  else if(fresh && typeOf(node)==='RDHPrompt') node.setSize?.([420,380]);
 }
 // Replace the red marker in matching menu entries with the original PNG.
 // Header branding uses a CSS overlay on the marker: no edits to Vue-owned text.

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
-import {swapScale,swapSeries,swapReport,mibRate,mergeServerRun,memoryLimit} from '../web/performance-state.js';
+import {swapScale,swapSeries,swapReport,swapTotal,mibRate,mergeServerRun,memoryLimit} from '../web/performance-state.js';
 const mib=1048576;
+assert.equal(swapTotal(null),'—');
+assert.equal(swapTotal(0),'0.00 GiB');
+assert.equal(swapTotal(1),'1 B');
+assert.equal(swapTotal(16384),'16.00 KiB');
+assert.equal(swapTotal(0.75*mib),'768.00 KiB');
+assert.equal(swapTotal(5*mib),'5.00 MiB');
+assert.equal(swapTotal(1024*mib),'1.00 GiB');
 assert.equal(mibRate(null),'—');
 assert.equal(mibRate(0),'0.00 MiB/s');
 assert.equal(mibRate(2*mib),'2.00 MiB/s');
