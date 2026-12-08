@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {createImageSource,loadImagePath,setRatioLock} from '../web/reference-input.js';
+assert.deepEqual(loadImagePath('foo/bar.png [input]'),{filename:'bar.png',subfolder:'foo',type:'input'});
+assert.deepEqual(loadImagePath('a.png'),{filename:'a.png',subfolder:'',type:'input'});
+const upstream={id:1,type:'LoadImage',widgets:[{name:'image',value:'a.png'}]};
+const node={inputs:[{name:'image',link:0}],graph:{links:{0:{origin_id:1}},getNodeById:()=>upstream},widgets:['aspect_ratio','ratio_width','ratio_height','multiple','pixel_budget'].map(name=>({name,options:{}}))};
+let calls=[],pending=[],changes=0;
+const source=createImageSource(node,()=>changes++,path=>new Promise(resolve=>{calls.push(path);pending.push(resolve); }));
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+assert.equal(source.read(0),null);await tick();assert.equal(calls.length,1);
+upstream.widgets[0].value='b.png';assert.equal(source.read(0),null);await tick();assert.equal(calls.length,2);
+pending[0]({width:200,height:100});await tick();assert.equal(source.read(0),null);
+pending[1]({width:1014,height:1448});await tick();assert.deepEqual(source.read(0),{width:1014,height:1448});assert.equal(changes,1);
+setRatioLock(node,true);assert.deepEqual(node.widgets.map(w=>!!w.disabled),[true,true,true,false,false]);
+setRatioLock(node,false);assert.deepEqual(node.widgets.map(w=>!!w.disabled),[false,false,false,false,false]);
+node.inputs[0].link=null;source.reset();assert.equal(source.read(0),null);
+console.log('Live source, stale load rejection, path parsing and ratio lock checks passed');

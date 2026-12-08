@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {ratioEdits,VERSION} from '../web/editor-state.js';
+import {calculateResolution} from '../web/resolution.js';
+const base={aspect_ratio:'16:9',ratio_width:16,ratio_height:9};
+assert.deepEqual(ratioEdits({...base,ratio_width:21},base),{aspect_ratio:'Custom'});
+assert.deepEqual(ratioEdits({...base,ratio_height:4},base),{aspect_ratio:'Custom'});
+assert.deepEqual(ratioEdits({...base,aspect_ratio:'1:1'},base),{ratio_width:1,ratio_height:1});
+assert.deepEqual(ratioEdits({...base,ratio_width:21,ratio_height:4}),{ratio_width:16,ratio_height:9});
+assert.deepEqual(ratioEdits({...base,aspect_ratio:'Custom',ratio_width:21},base),{});
+assert.deepEqual(ratioEdits(base,base),{});
+const edited={...base,ratio_width:21}; Object.assign(edited,ratioEdits(edited,base));
+assert.notDeepEqual(calculateResolution(1011712,edited.aspect_ratio,edited.ratio_width,edited.ratio_height,16),calculateResolution(1011712,'16:9',16,9,16));
+assert.equal(VERSION,'0.6.1');
+console.log('Editor-state assertions passed.');
