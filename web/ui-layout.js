@@ -5,8 +5,12 @@ const collapsed = node => Boolean(node.collapsed || node.flags?.collapsed);
 const layoutStates = new WeakMap();
 
 function dimensions(value) {
-  return Array.isArray(value) && value.length >= 2 && value.slice(0,2).every(Number.isFinite)
-    ? value.slice(0,2) : null;
+  // ComfyUI 1.59.15 exposes node.size as a mutation Proxy over a Float64Array.
+  // Neither Array.isArray nor ArrayBuffer.isView accepts that proxy.
+  // Read the two coordinates and always store an ordinary JSON-safe array.
+  if(value==null || typeof value!=='object' || !(value.length>=2))return null;
+  const w=value[0],h=value[1];
+  return Number.isFinite(w)&&Number.isFinite(h)?[w,h]:null;
 }
 
 // ComfyUI calls nodeCreated before configure() replaces saved properties.

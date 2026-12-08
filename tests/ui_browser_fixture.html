@@ -12,14 +12,20 @@ import {chartGeometry,createPerformanceChart} from '../web/performance-chart.js'
 const host=document.querySelector('#fixtures'),result=document.querySelector('#result');let count=0;
 function check(condition,label){if(!condition)throw Error(label);count++;}
 const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-function panel(label,width,height,minHeight,minWidth=300,properties={}){
+function panel(label,width,height,minHeight,minWidth=300,saved=null){
   const box=document.createElement('section');box.className='node';host.append(box);
   const root=document.createElement('div');root.className='shell';box.append(root);
   const content=document.createElement('div');content.className='content';root.append(content);
-  const node={size:[width,height],properties,flags:{},computeSize(){return [200,widget.options.getMinHeight()+30];},setSize(s){this.size=[...s];this.onResize?.(this.size);render();},addDOMWidget(name,type,element,options){widget={options};return widget;},setDirtyCanvas(){}};let widget;
+  // ComfyUI frontend 1.59.15 returns a stable proxied Float64Array, not an Array.
+  const raw=new Float64Array([width,height]);
+  const view=new Proxy(raw,{get(target,key){const v=Reflect.get(target,key,target);return typeof v==='function'?v.bind(target):v;}});
+  const node={get size(){return view;},set size(s){raw[0]=s[0];raw[1]=s[1];},properties:{},flags:{},computeSize(){return [200,widget.options.getMinHeight()+30];},setSize(s){this.size=s;this.onResize?.(this.size);render();},addDOMWidget(name,type,element,options){widget={options};return widget;},setDirtyCanvas(){}};let widget;
   const layout=installPanelLayout(node,label,root,content,{minHeight,minWidth,width,legacySize:[width,height]});
   function render(){const [w,h]=node.size;box.style.width=w+'px';box.style.height=(node.flags.collapsed?30:h)+'px';root.style.width=(w-8)+'px';root.style.height=Math.max(0,h-30)+'px';root.style.display=node.flags.collapsed?'none':'block';}
-  layout.fit(false);render();
+  layout.fit(true);
+  // Real ordering: construct/attach, then hydrate serialized properties and size.
+  if(saved){node.properties.rdhResponsiveLayout=saved.properties.rdhResponsiveLayout;node.size=saved.size;layout.fit(false);}
+  render();
   return {node,layout,box,root,content,widget,render};
 }
 try{
@@ -38,8 +44,12 @@ try{
   }
   // Save/reopen round-trip and collapse/reopen preserve dimensions and title controls.
   for(const p of [prompt,calc,monitor]){
-    p.node.setSize([p.node.size[0]+90,p.node.size[1]+70]);const saved=structuredClone(p.node.properties);
-    const restored=panel('restore-'+p.node.size[0],p.node.size[0],p.node.size[1],p.node.computeSize()[1]-30,p.node.computeSize()[0],saved);restored.layout.fit(false);
+    p.node.setSize([p.node.size[0]+90,p.node.size[1]+70]);p.layout.sync();
+    check(p.node.properties.rdhResponsiveLayout.mode==='user','manual resize not recorded');
+    check(Array.isArray(p.node.properties.rdhResponsiveLayout.userSize),'saved size is not JSON array');
+    const saved=JSON.parse(JSON.stringify({size:[...p.node.size],properties:p.node.properties}));
+    check(saved.properties.rdhResponsiveLayout.userSize.every((v,i)=>v===saved.size[i]),'persisted preference disagrees with geometry');
+    const restored=panel('restore-'+p.node.size[0],p.node.size[0],p.node.size[1],p.node.computeSize()[1]-30-2*PANEL_MARGIN,p.node.computeSize()[0],saved);restored.layout.sync();
     check(restored.node.size[0]===p.node.size[0]&&restored.node.size[1]===p.node.size[1],'workflow reopen lost user size');
     p.node.flags.collapsed=true;p.render();p.layout.fit(false);p.node.flags.collapsed=false;p.render();p.layout.sync();
     check(p.node.size[0]===restored.node.size[0]&&p.node.size[1]===restored.node.size[1],'collapse/reopen reset user size');

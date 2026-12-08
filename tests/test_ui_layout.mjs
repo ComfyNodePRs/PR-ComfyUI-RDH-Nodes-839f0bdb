@@ -84,3 +84,40 @@ function fresh(){const n={size:[420,380],properties:{},flags:{},computeSize:()=>
 }
 console.log('Restore lifecycle cases passed');
 }
+
+{
+// Match the frontend 1.59.15 geometry contract: a stable Proxy over a
+// Float64Array, with indexed reads/writes and a setSize -> onResize callback.
+const makeGeometryNode=(initial)=>{
+  const raw=new Float64Array(initial);
+  const view=new Proxy(raw,{get(target,key){const v=Reflect.get(target,key,target);return typeof v==='function'?v.bind(target):v;}});
+  return {properties:{},flags:{},get size(){return view;},set size(s){raw[0]=s[0];raw[1]=s[1];},
+    computeSize:()=>[300,300],setSize(s){this.size=s;this.onResize?.(this.size);}};
+};
+for(const [width,legacySize] of [[380,[420,380]],[420,[440,410]],[480,[600,690]]]){
+  const opts={width,minWidth:300,legacySize};
+  const n=makeGeometryNode(legacySize),l=installNodeSizing(n,opts);
+  assert.equal(Array.isArray(n.size),false);
+  assert.equal(ArrayBuffer.isView(n.size),false);
+  l.fit(true);
+  assert.deepEqual([...n.size],[width,300]);
+  const chosen=[width+51.703,597.084];
+  n.setSize(chosen);
+  assert.equal(n.properties.rdhResponsiveLayout.mode,'user');
+  assert.deepEqual(n.properties.rdhResponsiveLayout.userSize,chosen);
+  assert.equal(Array.isArray(n.properties.rdhResponsiveLayout.userSize),true);
+  l.sync();
+  assert.deepEqual([...n.size],chosen);
+  const serialized=JSON.parse(JSON.stringify({size:[...n.size],properties:n.properties}));
+  const restored=makeGeometryNode(legacySize),r=installNodeSizing(restored,opts);
+  r.fit(true);restored.properties.rdhResponsiveLayout=serialized.properties.rdhResponsiveLayout;
+  restored.size=serialized.size;r.fit(false);r.sync();
+  assert.deepEqual([...restored.size],chosen);
+  restored.flags.collapsed=true;r.fit(false);restored.flags.collapsed=false;r.sync();
+  assert.deepEqual([...restored.size],chosen);
+  restored.setSize([width,300]);r.sync();
+  assert.deepEqual([...restored.size],[width,300]);
+  assert.deepEqual(restored.properties.rdhResponsiveLayout.userSize,[width,300]);
+}
+console.log('Proxied Float64Array resize and JSON restore cases passed');
+}
