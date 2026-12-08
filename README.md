@@ -70,7 +70,7 @@ So I put together a monitor inside ComfyUI. It shows memory usage during generat
 I find it particularly useful when comparing different models and generation settings.
 
 <p align="center">
-  <img src="assets/screenshots/rdh-screenshot-monitor-usage.png" alt="Completed run with the System swap usage graph selected" width="100%">
+  <img src="assets/screenshots/rdh-screenshot-monitor-usage.png" alt="Running generation with the System RAM usage graph selected" width="100%">
 </p>
 
 Add this node to your workflow before starting a generation. It monitors execution without being connected to other nodes. Wait for live readings before pressing Run.
@@ -81,7 +81,7 @@ Select a memory row to view its history. Under **System swap**, switch between *
   <img src="assets/screenshots/rdh-screenshot-monitor-io.png" alt="Running generation with blue swap-in and amber swap-out rate curves" width="100%">
 </p>
 
-<sub>System swap usage and I/O from the same run, captured at different times.</sub>
+<sub>System RAM usage and swap I/O during generation.</sub>
 
 Expand **Executed nodes** to see each node’s duration and share of the run. Use **Copy report** to save the measurements as text.
 
