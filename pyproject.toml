@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-rdh-nodes"
 version = "0.6.1"
-description = "ComfyUI utilities for prompt editing, image resolution control and performance monitoring."
+description = "ComfyUI utilities for prompt input, image resolution calculation and performance monitoring."
 license = { file = "LICENSE" }
 dependencies = []
 

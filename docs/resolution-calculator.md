@@ -17,9 +17,9 @@ The node calculates output width and height from a target pixel count and an asp
 
 ## Using an image
 
-Open or drop a local file on **Load reference**. Its reduced integer aspect ratio fills the editable ratio fields. The file is read in the browser; this operation does not upload it or save it in the workflow.
+Open a local file with **Load reference**, or drop it anywhere on the calculator's dark workspace. Resize the node to enlarge the proportional output diagram. The Load reference button grows horizontally and up to twice its compact height; further height is allocated to the diagram. The entire dark workspace remains a drop target. The diagram fits the available width and height without a fixed maximum; its proportions always represent the calculated output. Its reduced integer aspect ratio fills the editable ratio fields. The file is read in the browser; this operation does not upload it or save it in the workflow.
 
-Alternatively, connect a ComfyUI `IMAGE` output. The ratio fields are set to Custom and locked while connected. Pixel Budget and Multiple remain editable. Load Image updates the preview before execution when dimensions can be read; other sources may show a 16:9 preview until actual dimensions are available. At execution the backend reads the input tensor's shape, without copying, resizing or transferring the image. Disconnect the wire to keep the current proportions and edit them manually.
+Alternatively, connect a ComfyUI `IMAGE` output. The ratio fields are set to Custom and locked while connected. Pixel Budget and Multiple remain editable. Load Image updates the preview before execution when dimensions can be read; other sources may show a 16:9 preview until actual dimensions are available. At execution the backend reads the input tensor's shape, without copying, resizing or transferring the image. Disconnect the wire to keep the currently displayed proportions and edit them manually. If the source dimensions are not yet available, this retains the preview ratio.
 
 ## Presets
 
@@ -40,6 +40,6 @@ At the default Pixel Budget of 1,011,712 and Multiple 16:
 | 19:13 | 1216 × 832 | 1,011,712 |
 | 21:9 | 1536 × 656 | 1,007,616 |
 
-The ideal dimensions are rounded independently to the nearest selected multiple, with halfway values rounded up. Both resulting dimensions must be between 16 and 16,384 pixels. The rounded area may be above or below the target, and the final aspect ratio may differ slightly from the requested ratio.
+The ideal dimensions are rounded independently to the nearest selected multiple, with halfway values rounded up. Both resulting dimensions must be between 16 and 16,384 pixels. The rounded area may be above or below the target, and the final aspect ratio may differ from the requested ratio. Small pixel budgets and large alignment multiples can produce substantial differences in the final aspect ratio or pixel count.
 
 Pixel Budget is not a hard cap on pixels or memory usage. Actual memory requirements depend on the model, batch size, conditioning and system.

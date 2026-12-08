@@ -1,3 +1,4 @@
+import {installPanelLayout} from './ui-layout.js';
 import { api } from '../../scripts/api.js';
 import { normalized,mergeServerRun,swapDelta,elapsed,gib,samplerSpeed,stageDuration,loadColor,swapSeries,swapReport,formatRunTime,stageShare,stageShareLabel,swapRateLabels,telemetryWarning } from './performance-state.js';
 
@@ -68,17 +69,18 @@ function report(){
 }
 export function addPerformanceMonitor(node,{app,palette}){
   if(typeof node.addDOMWidget!=='function')return null;install(app);
-  const root=el('div',{boxSizing:'border-box',background:palette.inset,color:palette.text,padding:'10px 12px',font:'12px system-ui',display:'flex',flexDirection:'column',gap:'6px',height:'100%',overflow:'auto'},null);
-  const header=el('div',{display:'flex',alignItems:'center',gap:'6px'},root);
+  const root=el('div',{boxSizing:'border-box',background:palette.inset,color:palette.text,font:'12px system-ui',height:'100%',minHeight:'0',overflow:'hidden',display:'flex',flexDirection:'column'},null);
+  const content=el('div',{boxSizing:'border-box',padding:'10px 12px',display:'flex',flexDirection:'column',gap:'6px',height:'100%',minHeight:'0',flex:'1 1 auto',overflow:'hidden'},root);
+  const header=el('div',{display:'flex',alignItems:'center',gap:'6px'},content);
   const device=el('span',{color:palette.muted,flex:'1',fontSize:'10px'},header,'LOCAL PERFORMANCE');
   const state=el('span',{fontWeight:'600'},header,'Idle');
-  const timing=el('div',{display:'flex',justifyContent:'space-between',alignItems:'baseline'},root);
+  const timing=el('div',{display:'flex',justifyContent:'space-between',alignItems:'baseline'},content);
   el('span',{color:palette.muted},timing,'GENERATION TIME');
   const duration=el('strong',{fontSize:'23px',fontVariantNumeric:'tabular-nums'},timing,'—');
-  const ram=el('div',{display:'flex',justifyContent:'space-between'},root);el('span',{color:palette.muted},ram,'SYSTEM RAM');const ramValue=el('span',{},ram,'—');
-  const track=el('div',{height:'6px',background:'#303134',borderRadius:'3px',overflow:'hidden',flexShrink:'0'},root);
+  const ram=el('div',{display:'flex',justifyContent:'space-between'},content);el('span',{color:palette.muted},ram,'SYSTEM RAM');const ramValue=el('span',{},ram,'—');
+  const track=el('div',{height:'6px',background:'#303134',borderRadius:'3px',overflow:'hidden',flexShrink:'0'},content);
   const bar=el('div',{height:'100%',width:'0%',background:'#91AF87'},track);
-  const table=el('div',{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto auto',gap:'4px 12px',fontVariantNumeric:'tabular-nums',fontSize:'11px'},root);
+  const table=el('div',{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto auto',gap:'4px 12px',fontVariantNumeric:'tabular-nums',fontSize:'11px'},content);
   for(const [i,t] of ['MEMORY · GiB','NOW','RUN PEAK'].entries())el('span',{color:palette.muted,fontSize:'10px',textAlign:i?'right':'left'},table,t);
   let metric='system_used',chart=null,chartDirty=true;
   const isSwap=()=>metric==='swap_used'||metric==='swap_io';
@@ -114,16 +116,19 @@ export function addPerformanceMonitor(node,{app,palette}){
     el('span',{width:'12px',borderTop:`2px ${key==='swap_out_bps'?'dashed':'solid'} ${color}`},item);
     return el('span',{},item,'—');
   });
-  chart=createPerformanceChart(root);
-  const listButton=el('button',{background:'#252729',color:palette.text,border:'1px solid #434547',borderRadius:'3px',padding:'5px 8px',textAlign:'left',font:'inherit',cursor:'pointer'},root,'▸ Executed nodes · 0');listButton.type='button';
-  const list=el('div',{display:'none',maxHeight:'135px',overflow:'auto',flexShrink:'0',fontSize:'11px'},root);
+  chart=createPerformanceChart(content);
+  const listButton=el('button',{background:'#252729',color:palette.text,border:'1px solid #434547',borderRadius:'3px',padding:'5px 8px',textAlign:'left',font:'inherit',cursor:'pointer'},content,'▸ Executed nodes · 0');listButton.type='button';
+  const list=el('div',{display:'none',maxHeight:'135px',overflow:'auto',flexShrink:'0',fontSize:'11px'},content);
   let expanded=false,listSignature='',lastChartAt=0;
   listButton.addEventListener('pointerdown',e=>e.stopPropagation());listButton.addEventListener('click',e=>{e.stopPropagation();expanded=!expanded;list.style.display=expanded?'block':'none';listSignature='';update();});
   list.addEventListener('wheel',e=>e.stopPropagation(),{passive:true});
-  const footer=el('div',{display:'flex',gap:'8px',alignItems:'center',justifyContent:'flex-end'},root);
+  const footer=el('div',{display:'flex',gap:'8px',alignItems:'center',justifyContent:'flex-end'},content);
   const note=el('span',{display:'none',color:'#D9BF64',fontSize:'10px',flex:'1'},footer,'');note.setAttribute('role','status');
   const button=el('button',{background:'#292A2D',color:palette.text,border:'1px solid #494A4D',padding:'4px 8px',borderRadius:'3px',cursor:'pointer',whiteSpace:'nowrap'},footer,'Copy report');button.type='button';button.addEventListener('pointerdown',e=>e.stopPropagation());button.addEventListener('click',async e=>{e.stopPropagation();try{await navigator.clipboard.writeText(report());button.textContent='Copied';setTimeout(()=>button.textContent='Copy report',1200);}catch{button.textContent='Copy unavailable';}});
-  const widget=node.addDOMWidget('rdh_performance_panel','rdh_preview',root,{serialize:false,hideOnZoom:true});widget.serialize=false;widget.computeSize=()=>[0,665];
+  const layout=installPanelLayout(node,'rdh_performance_panel',root,content,{
+    minHeight:()=>450+(expanded?135:0)+(isSwap()?22:0)+(note.style.display!=='none'?14:0),
+    minWidth:420,width:480,legacySize:[600,690]
+  });
   const gibNumber=value=>gib(value).replace(' GiB','');
   function update(){
     if(document.hidden)return;
@@ -170,6 +175,10 @@ export function addPerformanceMonitor(node,{app,palette}){
     const warning=telemetryWarning(run,error,stale);
     note.textContent=warning;note.style.display=warning?'block':'none';
     note.title=warning?overheadLines().join('\n')+'\nGrey dashed memory lines indicate missing telemetry. Swap I/O gaps are blank.':'';
+    layout.sync();
   }
-  update();void poll();return {update};
+  update();void poll();
+  const removed=node.onRemoved;
+  node.onRemoved=function(...args){chart.disconnect();return removed?.apply(this,args);};
+  return {update,fit:layout.fit};
 }

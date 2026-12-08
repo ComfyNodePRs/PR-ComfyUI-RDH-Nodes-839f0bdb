@@ -3,10 +3,12 @@ import { calculateResolution, referenceRatio } from './resolution.js';
 import { bindReferenceDrop, imageLink, readReferenceSize, createImageSource, setRatioLock } from './reference-input.js';
 import { VERSION, ratioEdits } from './editor-state.js';
 import { addPerformanceMonitor } from './performance-monitor.js';
+import { installPanelLayout, installNodeSizing, installCanvasMark, createResolutionWorkspace, resolveRDHHeaderKind } from './ui-layout.js';
 
 const kinds = new Set(['RDHPrompt','RDHResolutionCalculator','RDHPerformanceMonitor']);
 const fields = ['pixel_budget','aspect_ratio','ratio_width','ratio_height','multiple'];
 const states = new WeakMap();
+const brandedNodes = new WeakSet();
 const palette = {header:'#161719', body:'#1C1D1F', inset:'#111214', line:'#353639', text:'#E2E2E3', muted:'#A3A4A7'};
 const logoURL = new URL('./assets/rdh-mark.png', import.meta.url).href;
 const typeOf = n => n.comfyClass ?? n.type;
@@ -17,22 +19,12 @@ function el(tag, styles, parent) {
   const item = document.createElement(tag); Object.assign(item.style,styles);
   if (parent) parent.appendChild(item); return item;
 }
-function panel() {
-  return el('div',{boxSizing:'border-box',width:'100%',background:palette.inset,color:palette.text,
-    borderTop:`1px solid ${palette.line}`,fontFamily:'system-ui, sans-serif',borderRadius:'0',overflow:'hidden'});
-}
 function smallHeader(root, label) {
   const row=el('div',{display:'flex',alignItems:'center',gap:'6px',color:palette.muted,fontSize:'10px',letterSpacing:'0.7px'},root);
   const icon=el('img',{width:'18px',height:'18px',objectFit:'contain',flex:'0 0 18px'},row);
   icon.src=logoURL; icon.alt='';
   const t=el('span',{},row); t.textContent=`${label} · v${VERSION}`;
   return row;
-}
-function mount(node,name,root,height) {
-  if (typeof node.addDOMWidget !== 'function') return;
-  const widget=node.addDOMWidget(name,'rdh_preview',root,{serialize:false,hideOnZoom:true});
-  widget.serialize=false; widget.computeSize=()=>[0,height];
-  return widget;
 }
 function theme(node) {
   node.shape='box'; node.color=palette.header; node.bgcolor=palette.body;
@@ -61,23 +53,15 @@ function watch(node, keys, refresh) {
   }
 }
 function addResolution(node) {
-  const root=panel(); Object.assign(root.style,{minHeight:'102px',padding:'8px 10px',display:'flex',gap:'10px',alignItems:'center',pointerEvents:'none'});
-  const outer=el('div',{width:'100%',display:'flex',flexDirection:'column',background:palette.inset,boxSizing:'border-box',gap:'0'});
-  const bar=el('div',{display:'flex',alignItems:'center',gap:'8px',padding:'5px 10px',minHeight:'46px',boxSizing:'border-box',pointerEvents:'auto'},outer);
-  const reference=el('button',{color:palette.text,background:'#292A2D',border:'1px solid #494A4D',padding:'4px 8px',borderRadius:'3px',cursor:'pointer',whiteSpace:'nowrap',fontSize:'11px'},bar);
-  reference.type='button'; reference.title='Open or drop a local image to set editable proportions. The file is not uploaded.';
-  el('span',{display:'block'},reference).textContent='Load reference';
-  el('span',{display:'block',fontSize:'10px',color:palette.muted,marginTop:'2px'},reference).textContent='(Open or just drop)';
-  const status=el('span',{color:palette.muted,fontSize:'10px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},bar);status.textContent='Aspect ratio only';status.setAttribute('role','status');
+  const workspace=createResolutionWorkspace(palette);
+  const {shell,outer,bar,reference,status,detail}=workspace;
   const file=el('input',{display:'none'},bar);file.type='file';file.accept='image/*';
-  outer.appendChild(root);
-  const visual=el('div',{width:'76px',height:'76px',flex:'0 0 76px',display:'grid',placeItems:'center'},root);
-  const frame=el('div',{background:'#292A2D',border:'1px solid #96989C',boxSizing:'border-box'},visual);
-  const detail=el('div',{flex:'1',minWidth:'0'},root);
   smallHeader(detail,'OUTPUT SIZE');
   const dims=el('div',{fontSize:'21px',fontWeight:'600',margin:'3px 0',fontVariantNumeric:'tabular-nums'},detail);
   const info=el('div',{fontSize:'11px',color:palette.muted,lineHeight:'1.4'},detail);
-  mount(node,'rdh_resolution_preview',outer,154);
+  const layout=installPanelLayout(node,'rdh_resolution_preview',shell,outer,{minHeight:140,minWidth:340,width:420,legacySize:[440,410]});
+  const removed=node.onRemoved;
+  node.onRemoved=function(...args){workspace.disconnect();return removed?.apply(this,args);};
   let previous=null, busy=false, lastRender='', activeLink=null, measured=null;
   let request=0;
   const ratioFields=['aspect_ratio','ratio_width','ratio_height'];
@@ -86,7 +70,7 @@ function addResolution(node) {
     const pixels=w*h,delta=100*(pixels/p-1);
     dims.textContent=`${w} × ${h}`;
     info.textContent=`${pixels.toLocaleString('en-US')} px · ${delta>=0?'+':''}${delta.toFixed(2)}% of target${qualifier}`;
-    frame.style.width=`${72*w/Math.max(w,h)}px`;frame.style.height=`${72*h/Math.max(w,h)}px`;frame.style.display='block';
+    workspace.setDimensions(w,h);
   }
   function manualMessage(message) {if(imageLink(node)==null)status.textContent=message;}
   const originalConnectionChange=node.onConnectionsChange;
@@ -150,7 +134,7 @@ function addResolution(node) {
       const {w,h}=calculateResolution(...fields.map(k=>current[k]));
       showDimensions(w,h,Number(current.pixel_budget));
       lastRender=key;
-    } catch(error) { lastRender=''; dims.textContent='—'; info.textContent=error.message; frame.style.display='none'; }
+    } catch(error) { lastRender=''; dims.textContent='—'; info.textContent=error.message; workspace.clear(); }
     finally { busy=false; }
   }
   async function applyReference(selected) {
@@ -180,32 +164,33 @@ function addResolution(node) {
   for(const event of ['pointerdown','mousedown','dblclick'])reference.addEventListener(event,e=>e.stopPropagation());
   reference.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(imageLink(node)==null)file.click();});
   file.addEventListener('change',()=>{const selected=file.files?.[0];file.value='';void applyReference(selected);});
-  bindReferenceDrop(node,bar,reference,applyReference);
+  bindReferenceDrop(node,outer,reference,applyReference);
   watch(node,fields,()=>update());
-  states.set(node,{update}); update(true);
+  states.set(node,{update(reset){update(reset);layout.sync();},fit:layout.fit}); update(true);
 }
 function attach(node, fresh=false) {
   if(!kinds.has(typeOf(node))) return;
   theme(node);
+  if(!brandedNodes.has(node)){installCanvasMark(node,logoURL,palette,app,()=>openHelp(typeOf(node)));brandedNodes.add(node);}
   if(!states.has(node)) {
     if(typeOf(node)==='RDHResolutionCalculator') addResolution(node);
     else if(typeOf(node)==='RDHPerformanceMonitor') {
       const state=addPerformanceMonitor(node,{app,palette,logoURL});
       if(state) states.set(node,state);
     }
+    else if(typeOf(node)==='RDHPrompt') {
+      const layout=installNodeSizing(node,{minWidth:300,width:380,legacySize:[420,380]});
+      states.set(node,{fit:layout.fit,update:layout.sync});
+    }
   }
-  if(fresh) node.setSize?.(typeOf(node)==='RDHResolutionCalculator'?[440,450]:typeOf(node)==='RDHPerformanceMonitor'?[600,690]:[420,380]);
-  else if(typeOf(node)==='RDHResolutionCalculator' && node.size?.[1]<450) {node.setSize?.([node.size[0],450]);}
-  else if(typeOf(node)==='RDHPerformanceMonitor' && states.has(node) && node.size?.[1]<690) {node.setSize?.([Math.max(500,node.size[0]),690]);}
+  states.get(node)?.fit(fresh);
 }
 // Replace the red marker in matching menu entries with the original PNG.
 // Header branding uses a CSS overlay on the marker: no edits to Vue-owned text.
-const socialLinks = [['GitHub','https://github.com/RedDevilHouse']];
 const help = {
-  RDHPerformanceMonitor: 'Add this node before Run; no connections are required. The server samples approximately every second, even while the window is hidden. System RAM and swap are system-wide. RSS is the server process footprint; GPU metrics are separate, not additive. Now is the current measurement; Run peak is the highest sampled value for the recorded run, not an allocator high-water mark. Select a memory row to switch the chart. Under System swap, choose Usage (GiB) or I/O (MiB/s). Swap In is solid blue; Swap Out is dashed amber. I/O rates are latest measured interval averages during execution and peak interval rates afterwards. On macOS and Linux, these measure logical page traffic, not physical disk throughput. Blank intervals and dashes mean unavailable measurements; zero is measured inactivity. Grey dashed memory lines indicate gaps. Scroll to zoom, drag to pan, double-click to reset. Expand Executed nodes for duration and share of total run time, sorted by duration; select an entry to highlight its server-observed interval. Intervals are not isolated kernel timings and shares may not sum to 100%. For MPS GPU graphs, amber indicates readings above the recommended GPU working-set size. Other bounded memory graphs use green below 80%, amber from 80% and red from 90% of their reference capacity. These colors do not measure OS memory pressure. Copy report includes sampler progress interval timings, swap totals and coverage (excluding unmeasured intervals and run edges), sample counts and collector timing, not total monitoring overhead. A warning appears at 5% or more missed sample slots, for stale or unavailable telemetry, or truncated history. No data leaves this server/browser.',
-  RDHBanner: 'Welcome to Red Devil House. Follow my work, visual experiments and tools here:',
-  RDHPrompt: 'Enter a natural-language prompt. This node passes text unchanged to the connected encoder. Use a separate negative prompt if required by your workflow.',
-  RDHResolutionCalculator: 'Pixel Budget accepts integers from 4,096 to 16,777,216 inclusive and is a target, not a hard pixel or memory limit. Multiple accepts 8, 16, 32, or 64 only. Each dimension rounds independently to the nearest multiple; exact halfway values round up. The table shows preset dimensions for Pixel Budget 1,011,712 and Multiple 16. Open or drop a local reference to set editable proportions; the image is not uploaded or saved. An optional IMAGE connection takes priority over ratio controls. Pixel Budget and Multiple still apply. The connected image is not resized by this node. A connected image sets Custom and locks the ratio controls. Load Image updates the preview before execution; other sources use a 16:9 preview until dimensions are available. Disconnect IMAGE to keep the current proportions and edit them manually. Connect width and height to compatible size inputs, such as Empty Latent Image. Higher resolutions and larger batches use more memory; keep batch size at 1 on constrained systems.',
+  RDHPerformanceMonitor: 'Add this node before Run; no connections are required. The server samples approximately every second, even while the window is hidden. System RAM and swap are system-wide. RSS is the server process footprint; GPU metrics are separate, not additive. Now is the current measurement; Run peak is the highest sampled value for the recorded run, not an allocator high-water mark. Select a memory row to switch the chart. Under System swap, choose Usage (GiB) or I/O (MiB/s). Swap In is solid blue; Swap Out is dashed amber. I/O rates are latest measured interval averages during execution and peak interval rates afterwards. On macOS and Linux, these measure logical page traffic, not physical disk throughput. Blank intervals and dashes mean unavailable measurements; in the I/O legend and report, zero is measured inactivity, and nonzero rates that would round to zero are shown as <0.01 MiB/s. Grey dashed memory lines indicate gaps. Scroll to zoom, drag to pan, double-click to reset. Expand Executed nodes for duration and share of total run time, sorted by duration; select an entry to highlight its server-observed interval. Intervals are not isolated kernel timings and shares may not sum to 100%. For MPS GPU graphs, amber indicates readings above the recommended GPU working-set size. Other bounded memory graphs use green below 80%, amber from 80% and red from 90% of their reference capacity. These colors do not measure OS memory pressure. Copy report includes sampler progress interval timings, swap totals and coverage (excluding unmeasured intervals and run edges), sample counts and collector timing, not total monitoring overhead. A warning appears at 5% or more missed sample slots, for stale or unavailable telemetry, or truncated history. A memory sample that starts just before a run finishes may include measurements taken immediately afterwards. Measurements describe the machine running the ComfyUI server and are returned to its browser interface. RDH does not send telemetry to external services.',
+  RDHPrompt: 'Enter a text prompt. This node passes text unchanged to the connected encoder. Use a separate negative prompt if required by your workflow.',
+  RDHResolutionCalculator: 'Pixel Budget accepts integers from 4,096 to 16,777,216 inclusive and is a target, not a hard pixel or memory limit. Multiple accepts 8, 16, 32, or 64 only. Each dimension rounds independently to the nearest multiple; exact halfway values round up. Small budgets and large multiples can substantially change the final ratio or pixel count. The table shows preset dimensions for Pixel Budget 1,011,712 and Multiple 16. Open or drop a local reference anywhere on the dark workspace to set editable proportions; the image is not uploaded or saved. Resize the node to enlarge the drop target and proportional output preview. An optional IMAGE connection takes priority over ratio controls. Pixel Budget and Multiple still apply. The connected image is not resized by this node. A connected image sets Custom and locks the ratio controls. Load Image updates the preview before execution; other sources use a 16:9 preview until dimensions are available. Disconnect IMAGE to keep the displayed proportions, including the preview ratio if actual dimensions are not yet available. Connect width and height to compatible size inputs, such as Empty Latent Image. Higher resolutions and larger batches use more memory; keep batch size at 1 on constrained systems.',
 };
 const resolutionHelpRows = [
   ['1:1','1008 × 1008','1,016,064'],['2:3','816 × 1232','1,005,312'],['3:2','1232 × 816','1,005,312'],
@@ -213,6 +198,34 @@ const resolutionHelpRows = [
   ['5:4','1120 × 896','1,003,520'],['9:16','752 × 1344','1,010,688'],['16:9','1344 × 752','1,010,688'],
   ['13:19','832 × 1216','1,011,712'],['19:13','1216 × 832','1,011,712'],['21:9','1536 × 656','1,007,616']
 ];
+function openHelp(kind) {
+  if(!help[kind])return;
+  const old=document.querySelector('dialog[data-rdh-help-dialog]');old?.remove();
+  const dialog=document.createElement('dialog');dialog.dataset.rdhHelpDialog='1';
+  Object.assign(dialog.style,{background:palette.body,color:palette.text,border:`1px solid ${palette.line}`,borderRadius:'4px',padding:'20px',maxWidth:'420px',maxHeight:'80vh',overflowY:'auto',fontFamily:'system-ui',lineHeight:'1.5'});
+  const heading=el('h3',{margin:'0 0 12px'},dialog);heading.textContent=names[kind];
+  const body=el('p',{margin:'0 0 16px'},dialog);body.textContent=help[kind];
+  if(kind==='RDHResolutionCalculator'){
+    const table=el('table',{borderCollapse:'collapse',width:'100%',fontSize:'12px',margin:'0 0 16px'},dialog);
+    const head=document.createElement('thead'),headerRow=document.createElement('tr');
+    for(const label of ['Aspect ratio','Width × height','Pixels']){
+      const cell=document.createElement('th');cell.textContent=label;
+      Object.assign(cell.style,{textAlign:'left',padding:'5px 7px',borderBottom:`1px solid ${palette.line}`});headerRow.appendChild(cell);
+    }
+    head.appendChild(headerRow);table.appendChild(head);
+    const tbody=document.createElement('tbody');
+    for(const values of resolutionHelpRows){
+      const row=document.createElement('tr');
+      for(const value of values){const cell=document.createElement('td');cell.textContent=value;Object.assign(cell.style,{padding:'4px 7px',borderBottom:`1px solid ${palette.line}`});row.appendChild(cell);}
+      tbody.appendChild(row);
+    }
+    table.appendChild(tbody);
+  }
+  const close=el('button',{color:palette.text,background:'#303134',padding:'6px 12px',border:'1px solid #555'},dialog);close.textContent='Close';close.type='button';
+  close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.appendChild(dialog);
+  if(typeof dialog.showModal==='function')dialog.showModal();else{dialog.remove();window.alert(help[kind]);}
+}
 function installHelpButton(header, kind, title) {
   let button=header.querySelector('button[data-rdh-help]');
   if(!kind) {button?.remove();return;}
@@ -224,36 +237,11 @@ function installHelpButton(header, kind, title) {
   if(button?.dataset.rdhHelp===kind && button.parentElement===row && (pin ? button.nextElementSibling===pin : button===row.lastElementChild)) return;
   button?.remove();
   button=document.createElement('button'); button.type='button';button.dataset.rdhHelp=kind;
-  button.textContent='?';button.title=help[kind];button.setAttribute('aria-label',`${names[kind]??'Red Devil House'} help`);
+  button.textContent='?';button.title=help[kind];button.setAttribute('aria-label',`${names[kind]} help`);
   for(const event of ['pointerdown','mousedown','dblclick'])button.addEventListener(event,e=>e.stopPropagation());
   button.addEventListener('click',e=>{
     e.preventDefault();e.stopPropagation();
-    const old=document.querySelector('dialog[data-rdh-help-dialog]');old?.remove();
-    const dialog=document.createElement('dialog');dialog.dataset.rdhHelpDialog='1';
-    Object.assign(dialog.style,{background:palette.body,color:palette.text,border:`1px solid ${palette.line}`,borderRadius:'4px',padding:'20px',maxWidth:'420px',maxHeight:'80vh',overflowY:'auto',fontFamily:'system-ui',lineHeight:'1.5'});
-    const heading=el('h3',{margin:'0 0 12px'},dialog);heading.textContent=names[kind]??'Welcome to Red Devil House';
-    const body=el('p',{margin:'0 0 16px'},dialog);body.textContent=help[kind];
-    if(kind==='RDHResolutionCalculator'){
-      const table=el('table',{borderCollapse:'collapse',width:'100%',fontSize:'12px',margin:'0 0 16px'},dialog);
-      const head=document.createElement('thead'),headerRow=document.createElement('tr');
-      for(const label of ['Aspect ratio','Width × height','Pixels']){
-        const cell=document.createElement('th');cell.textContent=label;
-        Object.assign(cell.style,{textAlign:'left',padding:'5px 7px',borderBottom:`1px solid ${palette.line}`});headerRow.appendChild(cell);
-      }
-      head.appendChild(headerRow);table.appendChild(head);
-      const tbody=document.createElement('tbody');
-      for(const values of resolutionHelpRows){
-        const row=document.createElement('tr');
-        for(const value of values){const cell=document.createElement('td');cell.textContent=value;Object.assign(cell.style,{padding:'4px 7px',borderBottom:`1px solid ${palette.line}`});row.appendChild(cell);}
-        tbody.appendChild(row);
-      }
-      table.appendChild(tbody);
-    }
-    if(kind==='RDHBanner')for(const [label,url] of socialLinks){const a=el('a',{display:'block',color:'#389DF5',padding:'5px 0',textDecoration:'underline'},dialog);a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=label;}
-    const close=el('button',{color:palette.text,background:'#303134',padding:'6px 12px',border:'1px solid #555'},dialog);close.textContent='Close';close.type='button';
-    close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-    document.body.appendChild(dialog);
-    if(typeof dialog.showModal==='function')dialog.showModal();else{dialog.remove();window.alert(help[kind]);}
+    openHelp(kind);
   });
   if(pin)row.insertBefore(button,pin);else row.appendChild(button);
 }
@@ -276,11 +264,10 @@ function installBranding() {
   }
   const style=document.createElement('style');style.textContent=`
     [data-rdh-title-mark] { position:relative; }
+    [data-rdh-title-mark-custom] { padding-left:1.35em; box-sizing:border-box; }
     [data-rdh-title-mark]::before { content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:1.2em;height:1.2em;background:#161719 url("${logoURL}") center/contain no-repeat;z-index:1;pointer-events:none; }
     [data-rdh-node-scope] textarea, [data-rdh-node-scope] .comfy-multiline-input { color:#E2E2E3 !important; background-color:#111214 !important; caret-color:#E2E2E3; }
     button[data-rdh-help] { appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 18px;width:18px;height:18px;margin:0 5px 0 auto;padding:0;border:1px solid #E52626;border-radius:50%;background:transparent;color:#E52626;font:600 12px system-ui;cursor:help; }
-    [data-rdh-setup] a[href^="https://"] { color:#389DF5 !important;text-decoration:underline;background:#222426;padding:1px 3px;border-radius:2px;overflow-wrap:anywhere; }
-    [data-rdh-setup] code { color:#D0D0D0 !important;background:#222426;padding:1px 3px;white-space:normal;overflow-wrap:anywhere; }
   `;document.head.appendChild(style);
   function scan(root){if(root.nodeType!==1)return;if(root.matches(selector))decorate(root);root.querySelectorAll(selector).forEach(decorate);}
   const observer=new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)scan(n);});
@@ -288,16 +275,23 @@ function installBranding() {
   // Mark only our Vue nodes; remove stale markers if a DOM node is reused.
   function syncHeaders(){
     for(const title of document.querySelectorAll('[data-testid="node-title"]')) {
-      const text=title.textContent.trim();const customKind=Object.keys(names).find(k=>text.startsWith(`🔴 ${names[k]} · v`));const kind=customKind??(text==='RED DEVIL HOUSE'?'RDHBanner':null);const match=Boolean(customKind);
-      const editable=title.firstElementChild;
-      if(editable) {editable.toggleAttribute('data-rdh-title-mark',match&&!title.querySelector('input'));}
+      const text=title.textContent.trim();
       const header=title.closest('[data-testid^="node-header-"], .lg-node-header');
       if(!header)continue;
+      // Resolve the node by identity when possible, not just its default title.
+      // This preserves branding and help when the author renames a Vue node.
+      const id=header.getAttribute('data-testid')?.replace(/^node-header-/,'');
+      const graph=app.canvas?.graph??app.graph;
+      const kind=resolveRDHHeaderKind(graph,id,kinds),match=Boolean(kind);
+      const editable=title.firstElementChild,mark=match&&!title.querySelector('input');
+      if(editable){
+        editable.toggleAttribute('data-rdh-title-mark',mark);
+        editable.toggleAttribute('data-rdh-title-mark-custom',mark&&!text.startsWith('🔴'));
+      }
       installHelpButton(header,kind,title);
       const wrapper=header.closest('[data-node-id]') ?? header.closest('.lg-node');
       if(wrapper){
         wrapper.toggleAttribute('data-rdh-node-scope',match);
-        wrapper.toggleAttribute('data-rdh-setup',text==='SETUP & DOWNLOADS');
       }
     }
   }
@@ -306,7 +300,9 @@ function installBranding() {
 function refreshGraph(graph, visited=new Set(), reset=false) {
   if(!graph||visited.has(graph))return; visited.add(graph);
   for(const node of graph._nodes??[]) {
-    states.get(node)?.update(reset);
+    const state=states.get(node);
+    if(reset)state?.fit?.(false);
+    state?.update(reset);
     if(node.subgraph)refreshGraph(node.subgraph,visited,reset);
   }
 }

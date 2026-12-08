@@ -42,7 +42,7 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 
 - Use an aspect ratio preset or enter custom proportions.
 - Open or drop a local reference image to read its aspect ratio, then adjust the proportions if needed.
-- Connect an `IMAGE` output to follow its proportions automatically. Disconnect it to keep the current ratio and edit it manually.
+- Connect an `IMAGE` output to follow its proportions automatically. Disconnect it to keep the displayed ratio and edit it manually.
 - Connect the `width` and `height` outputs to compatible size inputs in your workflow.
 
 [Parameters, presets and rounding →](docs/resolution-calculator.md)
@@ -51,13 +51,17 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 
 ## RDH Prompt
 
-Nothing particularly special here. I just wanted a simple text node for workflows where I don't use a negative prompt, without an extra empty text field taking up space.
-
-<p align="center">
-  <img src="assets/screenshots/rdh-screenshot-prompt.png" alt="RDH Prompt with a multiline fashion photography prompt" width="460">
-</p>
-
-Connect the `prompt` output to your text encoder. The node passes the text through unchanged.
+<table>
+  <tr>
+    <td width="46%" align="center" valign="top">
+      <img src="assets/screenshots/rdh-screenshot-prompt.png" alt="RDH Prompt with a multiline fashion photography prompt" width="360">
+    </td>
+    <td valign="top">
+      <p>Nothing particularly special here. I just wanted a simple text node for workflows where I don't use a negative prompt, without an extra empty text field taking up space.</p>
+      <p>Connect the <code>prompt</code> output to your text encoder. The node passes the text through unchanged.</p>
+    </td>
+  </tr>
+</table>
 
 [↑ Back to overview](#overview)
 
@@ -69,21 +73,26 @@ So I put together a monitor inside ComfyUI. It shows memory usage during generat
 
 I find it particularly useful when comparing different models and generation settings.
 
-<p align="center">
-  <img src="assets/screenshots/rdh-screenshot-monitor-usage.png" alt="Completed run with the System swap usage graph selected" width="100%">
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/screenshots/rdh-screenshot-monitor-usage.png" alt="Running generation with the System RAM usage graph selected" height="500">
+      <br>
+      <sub>System RAM usage during generation (GiB).</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/screenshots/rdh-screenshot-monitor-io.png" alt="Running generation with blue swap-in and amber swap-out rate curves" height="500">
+      <br>
+      <sub>Swap-in and swap-out rates during generation (MiB/s).</sub>
+    </td>
+  </tr>
+</table>
 
 Add this node to your workflow before starting a generation. It monitors execution without being connected to other nodes. Wait for live readings before pressing Run.
 
 Select a memory row to view its history. Under **System swap**, switch between **Usage** (GiB) and **I/O** (MiB/s).
 
-<p align="center">
-  <img src="assets/screenshots/rdh-screenshot-monitor-io.png" alt="Running generation with blue swap-in and amber swap-out rate curves" width="100%">
-</p>
-
-<sub>System swap usage and I/O from the same run, captured at different times.</sub>
-
-Expand **Executed nodes** to see each node’s duration and share of the run. Use **Copy report** to save the measurements as text.
+Expand **Executed nodes** to see each node’s duration and share of the run. Use **Copy report** to copy the measurements as text.
 
 [Metrics, chart controls and measurement limits →](docs/performance-monitor.md)
 
@@ -99,19 +108,19 @@ git clone https://github.com/RedDevilHouse/ComfyUI-RDH-Nodes.git
 
 Restart ComfyUI and search for `RDH` in the node menu.
 
-No additional dependencies or model downloads are required.
+No additional packages or model downloads are required for a standard ComfyUI installation.
 
 [↑ Back to overview](#overview)
 
 ## Compatibility
 
-I've tested these nodes on my Mac (Apple Silicon / MPS). CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available.
+I've tested these nodes on my Mac (Apple Silicon / MPS), using ComfyUI 0.47.0 with frontend 1.59.15. CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available. Other ComfyUI and frontend versions have not been verified.
 
 [↑ Back to overview](#overview)
 
 ## License
 
-The code is licensed under the GNU General Public License, version 3 (GPLv3).
+The code and documentation, including the documentation screenshots, are licensed under the GNU General Public License, version 3 only (GPL-3.0-only), except for the brand materials described below.
 
 You are free to:
 
@@ -121,6 +130,6 @@ You are free to:
 
 If you distribute the software, you must follow the GPLv3 terms, including keeping covered modifications under the GPL and making the corresponding source available. Private modifications do not have to be published.
 
-The Red Devil House name and brand artwork are separate from the code license. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md) for the full terms. The software is provided without warranty.
+The Red Devil House name, logo and banner are separate from the software and documentation license. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md) for the full terms. The software is provided without warranty.
 
 [↑ Back to overview](#overview)
