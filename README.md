@@ -51,13 +51,17 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 
 ## RDH Prompt
 
-Nothing particularly special here. I just wanted a simple text node for workflows where I don't use a negative prompt, without an extra empty text field taking up space.
-
-<p align="center">
-  <img src="assets/screenshots/rdh-screenshot-prompt.png" alt="RDH Prompt with a multiline fashion photography prompt" width="460">
-</p>
-
-Connect the `prompt` output to your text encoder. The node passes the text through unchanged.
+<table>
+  <tr>
+    <td width="46%" align="center" valign="top">
+      <img src="assets/screenshots/rdh-screenshot-prompt.png" alt="RDH Prompt with a multiline fashion photography prompt" width="360">
+    </td>
+    <td valign="top">
+      <p>Nothing particularly special here. I just wanted a simple text node for workflows where I don't use a negative prompt, without an extra empty text field taking up space.</p>
+      <p>Connect the <code>prompt</code> output to your text encoder. The node passes the text through unchanged.</p>
+    </td>
+  </tr>
+</table>
 
 [↑ Back to overview](#overview)
 
@@ -69,19 +73,24 @@ So I put together a monitor inside ComfyUI. It shows memory usage during generat
 
 I find it particularly useful when comparing different models and generation settings.
 
-<p align="center">
-  <img src="assets/screenshots/rdh-screenshot-monitor-usage.png" alt="Running generation with the System RAM usage graph selected" width="100%">
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/screenshots/rdh-screenshot-monitor-usage.png" alt="Running generation with the System RAM usage graph selected" height="500">
+      <br>
+      <sub>System RAM usage during generation (GiB).</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/screenshots/rdh-screenshot-monitor-io.png" alt="Running generation with blue swap-in and amber swap-out rate curves" height="500">
+      <br>
+      <sub>Swap-in and swap-out rates during generation (MiB/s).</sub>
+    </td>
+  </tr>
+</table>
 
 Add this node to your workflow before starting a generation. It monitors execution without being connected to other nodes. Wait for live readings before pressing Run.
 
 Select a memory row to view its history. Under **System swap**, switch between **Usage** (GiB) and **I/O** (MiB/s).
-
-<p align="center">
-  <img src="assets/screenshots/rdh-screenshot-monitor-io.png" alt="Running generation with blue swap-in and amber swap-out rate curves" width="100%">
-</p>
-
-<sub>System RAM usage and swap I/O during generation.</sub>
 
 Expand **Executed nodes** to see each node’s duration and share of the run. Use **Copy report** to save the measurements as text.
 
