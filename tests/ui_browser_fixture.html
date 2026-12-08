@@ -72,7 +72,13 @@ try{
   check(big.dropW>compact.dropW&&big.dropH>compact.dropH,'reference button did not grow in both directions');
   check(Math.abs(big.w/big.h-2/3)<.01,'portrait frame lost 2:3 ratio');
   calc.node.setSize([1600,1800]);await frame();workspace.redraw();
-  const huge=measure();check(huge.h>big.h&&huge.dropH>big.dropH,'artificial height cap');
+  const huge=measure();check(huge.h>big.h,'preview has an artificial height cap');
+  check(big.dropH>compact.dropH&&huge.dropH<=2*compact.dropH+1,'reference button exceeds twice its compact height');
+  check(Math.abs(huge.dropH-big.dropH)<1,'reference button keeps growing after reaching its height cap');
+  check(huge.dropW>big.dropW,'reference button width is incorrectly capped');
+  calc.node.setSize([1600,calc.node.computeSize()[1]]);await frame();workspace.redraw();
+  const wide=measure();check(wide.dropW>compact.dropW&&Math.abs(wide.dropH-compact.dropH)<1,'width-only resize changed reference button height');
+  calc.node.setSize([1600,1800]);await frame();workspace.redraw();
   check(huge.font===compact.font,'text scaled with node');
   workspace.setDimensions(768,512);await frame();workspace.redraw();
   const landscape=measure();check(Math.abs(landscape.w/landscape.h-1.5)<.01,'landscape frame lost 3:2 ratio');

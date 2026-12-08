@@ -17,7 +17,7 @@ The node calculates output width and height from a target pixel count and an asp
 
 ## Using an image
 
-Open a local file with **Load reference**, or drop it anywhere on the calculator's dark workspace. Resize the node to enlarge both the drop target and the proportional output diagram. The diagram fits the available width and height without a fixed maximum; its proportions always represent the calculated output. Its reduced integer aspect ratio fills the editable ratio fields. The file is read in the browser; this operation does not upload it or save it in the workflow.
+Open a local file with **Load reference**, or drop it anywhere on the calculator's dark workspace. Resize the node to enlarge the proportional output diagram. The Load reference button grows horizontally and up to twice its compact height; further height is allocated to the diagram. The entire dark workspace remains a drop target. The diagram fits the available width and height without a fixed maximum; its proportions always represent the calculated output. Its reduced integer aspect ratio fills the editable ratio fields. The file is read in the browser; this operation does not upload it or save it in the workflow.
 
 Alternatively, connect a ComfyUI `IMAGE` output. The ratio fields are set to Custom and locked while connected. Pixel Budget and Multiple remain editable. Load Image updates the preview before execution when dimensions can be read; other sources may show a 16:9 preview until actual dimensions are available. At execution the backend reads the input tensor's shape, without copying, resizing or transferring the image. Disconnect the wire to keep the current proportions and edit them manually.
 

@@ -173,9 +173,9 @@ export function createResolutionWorkspace(palette){
   }
   const shell=el('div',{boxSizing:'border-box',width:'100%',height:'100%',minHeight:'0',background:palette.inset,color:palette.text,overflow:'hidden',display:'flex',flexDirection:'column',fontFamily:'system-ui, sans-serif'});
   const outer=el('div',{boxSizing:'border-box',width:'100%',height:'100%',minHeight:'0',background:palette.inset,display:'flex',flexDirection:'column'},shell);
-  // Preserve the compact minimum. Split additional height 1:3 between
-  // the drop region and the result.
-  const bar=el('div',{display:'flex',alignItems:'center',gap:'8px',padding:'5px 10px',minHeight:'46px',flex:'1 0 46px',boxSizing:'border-box',pointerEvents:'auto'},outer);
+  // The compact bar is 46px (36px button + 10px vertical padding).
+  // Allow the button to double in height, then give all surplus to the result.
+  const bar=el('div',{display:'flex',alignItems:'center',gap:'8px',padding:'5px 10px',minHeight:'46px',maxHeight:'82px',flex:'1 0 46px',boxSizing:'border-box',pointerEvents:'auto'},outer);
   const reference=el('button',{color:palette.text,background:'#292A2D',border:'1px solid #494A4D',padding:'3px 8px',borderRadius:'3px',cursor:'pointer',fontSize:'11px',lineHeight:'1.2',flex:'1 1 0%',minWidth:'0',minHeight:'0',alignSelf:'stretch',boxSizing:'border-box'},bar);
   reference.type='button';reference.title='Open or drop a local image to set editable proportions. The file is not uploaded.';
   el('span',{display:'block'},reference).textContent='Load reference';
