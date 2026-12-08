@@ -22,7 +22,7 @@ GPU and RSS figures are not additive. Apple Silicon uses unified physical memory
 
 Select **Usage** for occupied swap (GiB), or **I/O** for transfer rates (MiB/s). Swap In is solid blue; Swap Out is dashed amber. During execution the legend shows the latest measured interval rates; after a run it shows measured peak interval rates.
 
-On macOS and Linux, I/O is system-wide logical page traffic, not physical disk throughput or traffic attributable to ComfyUI alone. Zero represents measured inactivity; missing data is not zero. Totals and coverage in the report include only valid observed intervals and exclude unmeasured run edges.
+On macOS and Linux, I/O is system-wide logical page traffic, not physical disk throughput or traffic attributable to ComfyUI alone. In the I/O legend and report, 0.00 MiB/s represents measured inactivity; nonzero rates that would round to zero are shown as `<0.01 MiB/s`. Missing data is not zero. Totals and coverage in the report include only valid observed intervals and exclude unmeasured run edges.
 
 ## Chart and execution intervals
 

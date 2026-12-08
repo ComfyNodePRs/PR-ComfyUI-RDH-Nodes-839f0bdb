@@ -1,6 +1,11 @@
 export const keys = ['system_used','process_rss','gpu_allocated','gpu_managed','swap_used','swap_in_bps','swap_out_bps'];
 export const swapSeries=[{key:'swap_in_bps',label:'Swap In',color:'#62B5E5'},{key:'swap_out_bps',label:'Swap Out',color:'#D9BF64'}];
-export const mibRate=n=>Number.isFinite(n)?`${(n/1048576).toFixed(2)} MiB/s`:'—';
+export const mibRate=n=>{
+  if(!Number.isFinite(n))return '—';
+  const rate=n/1048576;
+  if(rate>0 && rate.toFixed(2)==='0.00')return '<0.01 MiB/s';
+  return `${rate.toFixed(2)} MiB/s`;
+};
 export function swapScale(samples){
   const max=samples.reduce((m,p)=>Math.max(m,...swapSeries.map(({key})=>Number.isFinite(p[key])?p[key]/1048576:0)),0);
   if(max<=0)return 1;
