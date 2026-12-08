@@ -32,7 +32,7 @@ def calculate_resolution(pixel_budget, aspect_ratio, ratio_width, ratio_height, 
 
 class RDHPrompt:
     CATEGORY = CATEGORY
-    DESCRIPTION = "Red Devil House v0.6.1. Enter a natural-language prompt. Passes text unchanged to a compatible encoder. Use a separate negative prompt if required by your workflow."
+    DESCRIPTION = "Red Devil House v0.6.1. Enter a text prompt. Passes text unchanged to a compatible encoder. Use a separate negative prompt if required by your workflow."
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("prompt",)
     FUNCTION = "output_prompt"
@@ -47,7 +47,7 @@ class RDHPrompt:
 
 class RDHResolutionCalculator:
     CATEGORY = CATEGORY
-    DESCRIPTION = "Red Devil House v0.6.1. Choose a target pixel count and aspect ratio. Dimensions are rounded to the selected multiple and passed to the latent node. Manual ratio edits select Custom. Open or drop a local reference to set editable proportions. A connected IMAGE takes priority at execution. Actual pixel count may differ slightly from the target."
+    DESCRIPTION = "Red Devil House v0.6.1. Choose a target pixel count and aspect ratio. Dimensions are rounded to the selected multiple and returned as integer width and height outputs. Manual ratio edits select Custom. Open or drop a local reference to set editable proportions. A connected IMAGE takes priority at execution. Actual pixel count may differ from the target."
     RETURN_TYPES = ("INT", "INT")
     RETURN_NAMES = ("width", "height")
     FUNCTION = "calculate"

@@ -6,7 +6,7 @@ Add the monitor before starting a run and wait for live readings. No connections
 
 ## Memory readings
 
-**Now** is the current measurement. **Run peak** is the highest sampled value during the recorded run, so a later idle reading can exceed it. Short spikes may fall between samples.
+**Now** is the current measurement. **Run peak** is the highest sampled value during the recorded run, so a later idle reading can exceed it. Short spikes may fall between samples. A sample that starts just before a run finishes may include measurements taken immediately afterwards.
 
 | Metric | What it measures |
 | --- | --- |
@@ -34,8 +34,12 @@ Timing is based on server execution events. It excludes queue waiting and does n
 
 **Copy report** includes generation timing, sampler progress intervals, memory peaks, swap totals and coverage, sample counts, missed slots and collector timing. Collector CPU time measures sampling-thread work only; it is not a measurement of total monitor overhead or slowdown.
 
-Warnings appear for stale or unavailable telemetry, truncated history or execution events, or when at least 5% of expected sample slots are missed. Grey dashed memory-chart segments indicate gaps. The report and samples are held in memory rather than persisted by the monitor. No telemetry is sent to external services.
+Warnings appear for stale or unavailable telemetry, truncated history or execution events, or when at least 5% of expected sample slots are missed. Grey dashed memory-chart segments indicate gaps. The report and samples are held in memory rather than persisted by the monitor. RDH does not send telemetry to external services.
+
+## Access and trust
+
+The monitor is intended for local or otherwise trusted ComfyUI installations. Its endpoint exposes system-wide telemetry and uses ComfyUI client IDs to select run history; those IDs are not authentication credentials. Do not rely on the monitor for privacy or isolation between mutually untrusted clients. Keep the ComfyUI server accessible only to trusted users.
 
 ## Platforms
 
-I've tested the monitor on my Mac (Apple Silicon / MPS). CUDA memory collection is implemented, but I haven't tested it on NVIDIA hardware yet. Swap I/O is implemented for macOS and Linux; unavailable counters are shown as missing.
+I've tested the monitor on my Mac (Apple Silicon / MPS), using ComfyUI 0.47.0 with frontend 1.59.15. Other ComfyUI and frontend versions have not been verified. CUDA memory collection is implemented, but I haven't tested it on NVIDIA hardware yet. Swap I/O is implemented for macOS and Linux; unavailable counters are shown as missing.

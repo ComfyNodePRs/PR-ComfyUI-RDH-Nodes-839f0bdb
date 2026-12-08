@@ -42,7 +42,7 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 
 - Use an aspect ratio preset or enter custom proportions.
 - Open or drop a local reference image to read its aspect ratio, then adjust the proportions if needed.
-- Connect an `IMAGE` output to follow its proportions automatically. Disconnect it to keep the current ratio and edit it manually.
+- Connect an `IMAGE` output to follow its proportions automatically. Disconnect it to keep the displayed ratio and edit it manually.
 - Connect the `width` and `height` outputs to compatible size inputs in your workflow.
 
 [Parameters, presets and rounding →](docs/resolution-calculator.md)
@@ -92,7 +92,7 @@ Add this node to your workflow before starting a generation. It monitors executi
 
 Select a memory row to view its history. Under **System swap**, switch between **Usage** (GiB) and **I/O** (MiB/s).
 
-Expand **Executed nodes** to see each node’s duration and share of the run. Use **Copy report** to save the measurements as text.
+Expand **Executed nodes** to see each node’s duration and share of the run. Use **Copy report** to copy the measurements as text.
 
 [Metrics, chart controls and measurement limits →](docs/performance-monitor.md)
 
@@ -108,19 +108,19 @@ git clone https://github.com/RedDevilHouse/ComfyUI-RDH-Nodes.git
 
 Restart ComfyUI and search for `RDH` in the node menu.
 
-No additional dependencies or model downloads are required.
+No additional packages or model downloads are required for a standard ComfyUI installation.
 
 [↑ Back to overview](#overview)
 
 ## Compatibility
 
-I've tested these nodes on my Mac (Apple Silicon / MPS). CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available.
+I've tested these nodes on my Mac (Apple Silicon / MPS), using ComfyUI 0.47.0 with frontend 1.59.15. CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available. Other ComfyUI and frontend versions have not been verified. Performance Monitor is intended for trusted ComfyUI installations, not isolated monitoring for untrusted clients.
 
 [↑ Back to overview](#overview)
 
 ## License
 
-The code is licensed under the GNU General Public License, version 3 (GPLv3).
+The code is licensed under the GNU General Public License, version 3 only (GPL-3.0-only).
 
 You are free to:
 

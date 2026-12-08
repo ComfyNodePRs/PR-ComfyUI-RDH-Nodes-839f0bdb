@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,installNodeSizing,PANEL_MARGIN,aspectFrameSize} from '../web/ui-layout.js';
+import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,installNodeSizing,PANEL_MARGIN,aspectFrameSize,resolveRDHHeaderKind} from '../web/ui-layout.js';
 let min=[320,300];
 const makeNode=(size,properties={})=>({size,properties,computeSize:()=>[...min],setSize(next){this.size=[...next];this.onResize?.(this.size);}});
 const node=makeNode([440,450]);
@@ -127,4 +127,13 @@ for(const [width,legacySize] of [[380,[420,380]],[420,[440,410]],[480,[600,690]]
   assert.deepEqual(restored.properties.rdhResponsiveLayout.userSize,[width,300]);
 }
 console.log('Proxied Float64Array resize and JSON restore cases passed');
+}
+
+{
+  const kinds=new Set(['RDHPrompt','RDHResolutionCalculator','RDHPerformanceMonitor']);
+  const graph={_nodes:[{id:1,comfyClass:'RDHPrompt',title:'Renamed'},{id:2,type:'OtherNode',title:'RED DEVIL HOUSE'},{id:3,type:'OtherNode',title:'SETUP & DOWNLOADS'},{id:4,type:'OtherNode',title:'🔴 RDH Prompt · v0.6.1'},{id:5,type:'RDHPerformanceMonitor'}]};
+  assert.equal(resolveRDHHeaderKind(graph,'1',kinds),'RDHPrompt');
+  assert.equal(resolveRDHHeaderKind(graph,'5',kinds),'RDHPerformanceMonitor');
+  for(const id of ['2','3','4','missing',null])assert.equal(resolveRDHHeaderKind(graph,id,kinds),null);
+  assert.equal(resolveRDHHeaderKind({getNodeById:()=>({comfyClass:'RDHResolutionCalculator'})},'7',kinds),'RDHResolutionCalculator');
 }

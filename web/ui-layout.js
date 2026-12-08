@@ -276,3 +276,11 @@ export function installCanvasMark(node,logoURL,palette,app,openHelp=()=>{}) {
     }finally{ctx.restore();}
   };
 }
+
+// Resolve branding by the actual graph node, never by its editable title.
+export function resolveRDHHeaderKind(graph,id,kinds){
+  if(id==null)return null;
+  const node=graph?.getNodeById?.(id)??graph?._nodes?.find(n=>String(n.id)===String(id));
+  const kind=node?.comfyClass??node?.type;
+  return kinds.has(kind)?kind:null;
+}
