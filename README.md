@@ -114,13 +114,13 @@ No additional packages or model downloads are required for a standard ComfyUI in
 
 ## Compatibility
 
-I've tested these nodes on my Mac (Apple Silicon / MPS), using ComfyUI 0.47.0 with frontend 1.59.15. CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available. Other ComfyUI and frontend versions have not been verified. Performance Monitor is intended for trusted ComfyUI installations, not isolated monitoring for untrusted clients.
+I've tested these nodes on my Mac (Apple Silicon / MPS), using ComfyUI 0.47.0 with frontend 1.59.15. CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available. Other ComfyUI and frontend versions have not been verified.
 
 [↑ Back to overview](#overview)
 
 ## License
 
-The code is licensed under the GNU General Public License, version 3 only (GPL-3.0-only).
+The code and documentation, including the documentation screenshots, are licensed under the GNU General Public License, version 3 only (GPL-3.0-only), except for the brand materials described below.
 
 You are free to:
 
@@ -130,6 +130,6 @@ You are free to:
 
 If you distribute the software, you must follow the GPLv3 terms, including keeping covered modifications under the GPL and making the corresponding source available. Private modifications do not have to be published.
 
-The Red Devil House name and brand artwork are separate from the code license. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md) for the full terms. The software is provided without warranty.
+The Red Devil House name, logo and banner are separate from the software and documentation license. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md) for the full terms. The software is provided without warranty.
 
 [↑ Back to overview](#overview)

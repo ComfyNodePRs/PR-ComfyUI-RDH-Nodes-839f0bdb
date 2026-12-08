@@ -36,9 +36,9 @@ Timing is based on server execution events. It excludes queue waiting and does n
 
 Warnings appear for stale or unavailable telemetry, truncated history or execution events, or when at least 5% of expected sample slots are missed. Grey dashed memory-chart segments indicate gaps. The report and samples are held in memory rather than persisted by the monitor. RDH does not send telemetry to external services.
 
-## Access and trust
+## Where measurements are collected
 
-The monitor is intended for local or otherwise trusted ComfyUI installations. Its endpoint exposes system-wide telemetry and uses ComfyUI client IDs to select run history; those IDs are not authentication credentials. Do not rely on the monitor for privacy or isolation between mutually untrusted clients. Keep the ComfyUI server accessible only to trusted users.
+The monitor measures the computer running the ComfyUI server, not the device displaying the browser interface. Measurements are returned through the ComfyUI HTTP API to the browser. If you make your ComfyUI server accessible over a network, clients with server access can request system telemetry. Client IDs select run history; the monitor does not add its own authentication or access control.
 
 ## Platforms
 
