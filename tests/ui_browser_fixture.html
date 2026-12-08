@@ -7,8 +7,9 @@
 </style>
 <main id="fixtures"></main><pre id="result">Running</pre>
 <script type="module">
-import {installPanelLayout,installNodeSizing,PANEL_MARGIN,previewViewportSize,aspectFrameSize} from '../web/ui-layout.js';
+import {installPanelLayout,installNodeSizing,PANEL_MARGIN,createResolutionWorkspace} from '../web/ui-layout.js';
 import {chartGeometry,createPerformanceChart} from '../web/performance-chart.js';
+import {bindReferenceDrop} from '../web/reference-input.js';
 const host=document.querySelector('#fixtures'),result=document.querySelector('#result');let count=0;
 function check(condition,label){if(!condition)throw Error(label);count++;}
 const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -30,7 +31,11 @@ function panel(label,width,height,minHeight,minWidth=300,saved=null){
 }
 try{
   const prompt=panel('prompt',420,380,300,300);prompt.content.innerHTML='<textarea aria-label="Prompt">SFW test prompt</textarea>';
-  const calc=panel('calculator',440,410,140,340);calc.content.innerHTML='<div style="height:46px;flex:0 0 46px">Load reference</div><div class="fill" style="display:flex;align-items:center;gap:10px"><div id="viewport" style="width:76px;height:76px;flex:0 0 76px;background:#292a2d"></div><div>OUTPUT SIZE<br>512 × 768</div></div>';
+  const calc=panel('calculator',440,410,140,340);
+  const workspace=createResolutionWorkspace({inset:'#111214',text:'#E2E2E3',muted:'#A3A4A7',line:'#353639'});
+  calc.content.style.padding='0';calc.content.style.gap='0';calc.content.append(workspace.shell);
+  const label=document.createElement('span');label.style.fontSize='12px';label.textContent='OUTPUT SIZE · 512 × 768';workspace.detail.append(label);
+  workspace.setDimensions(512,768);
   const monitor=panel('monitor',600,690,450,420);monitor.content.innerHTML='<div>LOCAL PERFORMANCE · Completed</div><div class="row"><span>GENERATION TIME</span><strong>0:48.1</strong></div><div class="row"><span>SYSTEM RAM</span><span>21 / 32 GiB</span></div><div style="height:6px;flex:0 0 6px;background:#91af87"></div><div style="height:102px;flex:0 0 102px">Usage / I/O</div><div class="chart-host" id="chartHost"></div><button id="expand">Executed nodes · 9</button><div id="list" style="display:none;max-height:135px;overflow:auto">Stage list</div><button data-footer>Copy report</button>';
   check(calc.widget.computeSize===undefined,'DOM widget must use ComfyUI layout minimums');check(calc.widget.options.margin===PANEL_MARGIN,'standard widget margin not retained');check(calc.widget.options.getMaxHeight()===Infinity,'widget must have no artificial max-height');
   for(const p of [prompt,calc,monitor])check(p.node.size[1]>=p.node.computeSize()[1],'compact initial size fell below content minimum');
@@ -57,11 +62,29 @@ try{
   // Prompt textarea follows the full allocated panel height and remains editable.
   const textarea=prompt.content.querySelector('textarea');prompt.node.setSize([620,620]);await frame();
   check(textarea.clientWidth>500&&textarea.clientHeight>400,'Prompt field does not fill the available workspace');textarea.value+=' edited';check(textarea.value.endsWith('edited'),'Prompt text editing failed');
-  // Calculator viewport is bounded and preserves the output ratio while labels stay fixed.
-  const viewport=calc.content.querySelector('#viewport');
-  const initial=previewViewportSize(300,300);check(initial===160,'preview maximum is not 160 px');
-  const fitted=aspectFrameSize(512,768,initial);check(fitted.height===156&&fitted.width===104,'preview frame lost 2:3 ratio');
-  viewport.style.width=initial+'px';viewport.style.height=initial+'px';check(getComputedStyle(calc.content.querySelector('div div')).fontSize==='12px','calculator controls/text scaled with preview');
+  // Exercise the same calculator workspace DOM used by the extension.
+  const measure=()=>({w:workspace.frame.getBoundingClientRect().width,h:workspace.frame.getBoundingClientRect().height,
+    dropW:workspace.reference.clientWidth,dropH:workspace.reference.clientHeight,font:getComputedStyle(label).fontSize});
+  calc.node.setSize([440,calc.node.computeSize()[1]]);await frame();workspace.redraw();
+  const compact=measure();check(compact.h>0&&compact.h<100,'compact preview is not compact');
+  calc.node.setSize([900,900]);await frame();workspace.redraw();
+  const big=measure();check(big.h>160&&big.w>compact.w,'portrait preview did not grow beyond old cap');
+  check(big.dropW>compact.dropW&&big.dropH>compact.dropH,'reference button did not grow in both directions');
+  check(Math.abs(big.w/big.h-2/3)<.01,'portrait frame lost 2:3 ratio');
+  calc.node.setSize([1600,1800]);await frame();workspace.redraw();
+  const huge=measure();check(huge.h>big.h&&huge.dropH>big.dropH,'artificial height cap');
+  check(huge.font===compact.font,'text scaled with node');
+  workspace.setDimensions(768,512);await frame();workspace.redraw();
+  const landscape=measure();check(Math.abs(landscape.w/landscape.h-1.5)<.01,'landscape frame lost 3:2 ratio');
+  calc.node.setSize([440,calc.node.computeSize()[1]]);workspace.setDimensions(512,768);await frame();workspace.redraw();
+  const shrunk=measure();check(Math.abs(shrunk.h-compact.h)<1,'preview did not shrink back');
+  check(Math.abs(shrunk.dropH-compact.dropH)<1,'drop target did not shrink back');
+  let accepted=0;bindReferenceDrop(calc.node,workspace.outer,workspace.reference,()=>accepted++);
+  const transfer=new DataTransfer();transfer.items.add(new File(['fixture'],'reference.png',{type:'image/png'}));
+  const drop=()=>workspace.result.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+  check(!drop()&&accepted===1,'drop on result did not reach local reference handler');
+  calc.node.inputs=[{name:'image',link:0}];drop();check(accepted===1,'connected IMAGE did not retain priority');
+  workspace.disconnect();
   // Real chart module: enlarging only its allocated height updates SVG geometry, not font sizes.
   const chartHost=monitor.content.querySelector('#chartHost');chartHost.style.height='220px';
   const chart=createPerformanceChart(chartHost);const now=Date.now()/1000;

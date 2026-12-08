@@ -3,7 +3,7 @@ import { calculateResolution, referenceRatio } from './resolution.js';
 import { bindReferenceDrop, imageLink, readReferenceSize, createImageSource, setRatioLock } from './reference-input.js';
 import { VERSION, ratioEdits } from './editor-state.js';
 import { addPerformanceMonitor } from './performance-monitor.js';
-import { installPanelLayout, installNodeSizing, installCanvasMark, previewViewportSize, aspectFrameSize } from './ui-layout.js';
+import { installPanelLayout, installNodeSizing, installCanvasMark, createResolutionWorkspace } from './ui-layout.js';
 
 const kinds = new Set(['RDHPrompt','RDHResolutionCalculator','RDHPerformanceMonitor']);
 const fields = ['pixel_budget','aspect_ratio','ratio_width','ratio_height','multiple'];
@@ -18,10 +18,6 @@ const linked = (node, keys) => node.inputs?.some(i => i.link != null && keys.inc
 function el(tag, styles, parent) {
   const item = document.createElement(tag); Object.assign(item.style,styles);
   if (parent) parent.appendChild(item); return item;
-}
-function panel() {
-  return el('div',{boxSizing:'border-box',width:'100%',background:palette.inset,color:palette.text,
-    borderTop:`1px solid ${palette.line}`,fontFamily:'system-ui, sans-serif',borderRadius:'0',overflow:'hidden'});
 }
 function smallHeader(root, label) {
   const row=el('div',{display:'flex',alignItems:'center',gap:'6px',color:palette.muted,fontSize:'10px',letterSpacing:'0.7px'},root);
@@ -57,38 +53,15 @@ function watch(node, keys, refresh) {
   }
 }
 function addResolution(node) {
-  const shell=el('div',{boxSizing:'border-box',width:'100%',height:'100%',minHeight:'0',background:palette.inset,overflow:'hidden',display:'flex',flexDirection:'column'});
-  const outer=el('div',{boxSizing:'border-box',width:'100%',height:'100%',minHeight:'0',background:palette.inset,display:'flex',flexDirection:'column'},shell);
-  const bar=el('div',{display:'flex',alignItems:'center',gap:'8px',padding:'5px 10px',minHeight:'46px',flex:'0 0 46px',boxSizing:'border-box',pointerEvents:'auto'},outer);
-  const reference=el('button',{color:palette.text,background:'#292A2D',border:'1px solid #494A4D',padding:'4px 8px',borderRadius:'3px',cursor:'pointer',whiteSpace:'nowrap',fontSize:'11px'},bar);
-  reference.type='button'; reference.title='Open or drop a local image to set editable proportions. The file is not uploaded.';
-  el('span',{display:'block'},reference).textContent='Load reference';
-  el('span',{display:'block',fontSize:'10px',color:palette.muted,marginTop:'2px'},reference).textContent='(Open or just drop)';
-  const status=el('span',{color:palette.muted,fontSize:'10px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',minWidth:'0'},bar);status.textContent='Aspect ratio only';status.setAttribute('role','status');
+  const workspace=createResolutionWorkspace(palette);
+  const {shell,outer,bar,reference,status,detail}=workspace;
   const file=el('input',{display:'none'},bar);file.type='file';file.accept='image/*';
-  const result=el('div',{boxSizing:'border-box',display:'flex',alignItems:'center',gap:'10px',padding:'8px 10px',flex:'1 1 auto',minHeight:'92px',overflow:'hidden'},outer);
-  const visual=el('div',{width:'76px',height:'76px',flex:'0 0 76px',display:'grid',placeItems:'center'},result);
-  const frame=el('div',{background:'#292A2D',border:'1px solid #96989C',boxSizing:'border-box'},visual);
-  const detail=el('div',{flex:'1',minWidth:'0'},result);
   smallHeader(detail,'OUTPUT SIZE');
   const dims=el('div',{fontSize:'21px',fontWeight:'600',margin:'3px 0',fontVariantNumeric:'tabular-nums'},detail);
   const info=el('div',{fontSize:'11px',color:palette.muted,lineHeight:'1.4'},detail);
   const layout=installPanelLayout(node,'rdh_resolution_preview',shell,outer,{minHeight:140,minWidth:340,width:420,legacySize:[440,410]});
-  let previewSize=76,previewDimensions=null;
-  function drawPreview(){
-    const availableWidth=result.clientWidth-20-10-150;
-    const availableHeight=result.clientHeight-16;
-    previewSize=previewViewportSize(availableWidth,availableHeight,76,160);
-    visual.style.width=`${previewSize}px`;visual.style.height=`${previewSize}px`;visual.style.flexBasis=`${previewSize}px`;
-    if(previewDimensions){
-      const fitted=aspectFrameSize(previewDimensions.width,previewDimensions.height,previewSize,4);
-      frame.style.width=`${fitted.width}px`;frame.style.height=`${fitted.height}px`;
-    }
-  }
-  const resizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(drawPreview):null;
-  resizeObserver?.observe(result);
   const removed=node.onRemoved;
-  node.onRemoved=function(...args){resizeObserver?.disconnect();return removed?.apply(this,args);};
+  node.onRemoved=function(...args){workspace.disconnect();return removed?.apply(this,args);};
   let previous=null, busy=false, lastRender='', activeLink=null, measured=null;
   let request=0;
   const ratioFields=['aspect_ratio','ratio_width','ratio_height'];
@@ -97,7 +70,7 @@ function addResolution(node) {
     const pixels=w*h,delta=100*(pixels/p-1);
     dims.textContent=`${w} × ${h}`;
     info.textContent=`${pixels.toLocaleString('en-US')} px · ${delta>=0?'+':''}${delta.toFixed(2)}% of target${qualifier}`;
-    previewDimensions={width:w,height:h};drawPreview();frame.style.display='block';
+    workspace.setDimensions(w,h);
   }
   function manualMessage(message) {if(imageLink(node)==null)status.textContent=message;}
   const originalConnectionChange=node.onConnectionsChange;
@@ -161,7 +134,7 @@ function addResolution(node) {
       const {w,h}=calculateResolution(...fields.map(k=>current[k]));
       showDimensions(w,h,Number(current.pixel_budget));
       lastRender=key;
-    } catch(error) { lastRender=''; dims.textContent='—'; info.textContent=error.message; frame.style.display='none'; }
+    } catch(error) { lastRender=''; dims.textContent='—'; info.textContent=error.message; workspace.clear(); }
     finally { busy=false; }
   }
   async function applyReference(selected) {
@@ -191,7 +164,7 @@ function addResolution(node) {
   for(const event of ['pointerdown','mousedown','dblclick'])reference.addEventListener(event,e=>e.stopPropagation());
   reference.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(imageLink(node)==null)file.click();});
   file.addEventListener('change',()=>{const selected=file.files?.[0];file.value='';void applyReference(selected);});
-  bindReferenceDrop(node,bar,reference,applyReference);
+  bindReferenceDrop(node,outer,reference,applyReference);
   watch(node,fields,()=>update());
   states.set(node,{update(reset){update(reset);layout.sync();},fit:layout.fit}); update(true);
 }
@@ -219,7 +192,7 @@ const help = {
   RDHPerformanceMonitor: 'Add this node before Run; no connections are required. The server samples approximately every second, even while the window is hidden. System RAM and swap are system-wide. RSS is the server process footprint; GPU metrics are separate, not additive. Now is the current measurement; Run peak is the highest sampled value for the recorded run, not an allocator high-water mark. Select a memory row to switch the chart. Under System swap, choose Usage (GiB) or I/O (MiB/s). Swap In is solid blue; Swap Out is dashed amber. I/O rates are latest measured interval averages during execution and peak interval rates afterwards. On macOS and Linux, these measure logical page traffic, not physical disk throughput. Blank intervals and dashes mean unavailable measurements; zero is measured inactivity. Grey dashed memory lines indicate gaps. Scroll to zoom, drag to pan, double-click to reset. Expand Executed nodes for duration and share of total run time, sorted by duration; select an entry to highlight its server-observed interval. Intervals are not isolated kernel timings and shares may not sum to 100%. For MPS GPU graphs, amber indicates readings above the recommended GPU working-set size. Other bounded memory graphs use green below 80%, amber from 80% and red from 90% of their reference capacity. These colors do not measure OS memory pressure. Copy report includes sampler progress interval timings, swap totals and coverage (excluding unmeasured intervals and run edges), sample counts and collector timing, not total monitoring overhead. A warning appears at 5% or more missed sample slots, for stale or unavailable telemetry, or truncated history. No data leaves this server/browser.',
   RDHBanner: 'Welcome to Red Devil House. Follow my work, visual experiments and tools here:',
   RDHPrompt: 'Enter a natural-language prompt. This node passes text unchanged to the connected encoder. Use a separate negative prompt if required by your workflow.',
-  RDHResolutionCalculator: 'Pixel Budget accepts integers from 4,096 to 16,777,216 inclusive and is a target, not a hard pixel or memory limit. Multiple accepts 8, 16, 32, or 64 only. Each dimension rounds independently to the nearest multiple; exact halfway values round up. The table shows preset dimensions for Pixel Budget 1,011,712 and Multiple 16. Open or drop a local reference to set editable proportions; the image is not uploaded or saved. An optional IMAGE connection takes priority over ratio controls. Pixel Budget and Multiple still apply. The connected image is not resized by this node. A connected image sets Custom and locks the ratio controls. Load Image updates the preview before execution; other sources use a 16:9 preview until dimensions are available. Disconnect IMAGE to keep the current proportions and edit them manually. Connect width and height to compatible size inputs, such as Empty Latent Image. Higher resolutions and larger batches use more memory; keep batch size at 1 on constrained systems.',
+  RDHResolutionCalculator: 'Pixel Budget accepts integers from 4,096 to 16,777,216 inclusive and is a target, not a hard pixel or memory limit. Multiple accepts 8, 16, 32, or 64 only. Each dimension rounds independently to the nearest multiple; exact halfway values round up. The table shows preset dimensions for Pixel Budget 1,011,712 and Multiple 16. Open or drop a local reference anywhere on the dark workspace to set editable proportions; the image is not uploaded or saved. Resize the node to enlarge the drop target and proportional output preview. An optional IMAGE connection takes priority over ratio controls. Pixel Budget and Multiple still apply. The connected image is not resized by this node. A connected image sets Custom and locks the ratio controls. Load Image updates the preview before execution; other sources use a 16:9 preview until dimensions are available. Disconnect IMAGE to keep the current proportions and edit them manually. Connect width and height to compatible size inputs, such as Empty Latent Image. Higher resolutions and larger batches use more memory; keep batch size at 1 on constrained systems.',
 };
 const resolutionHelpRows = [
   ['1:1','1008 × 1008','1,016,064'],['2:3','816 × 1232','1,005,312'],['3:2','1232 × 816','1,005,312'],

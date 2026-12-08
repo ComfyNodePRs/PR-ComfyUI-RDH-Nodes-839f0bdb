@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,installNodeSizing,PANEL_MARGIN,previewViewportSize,aspectFrameSize} from '../web/ui-layout.js';
+import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,installNodeSizing,PANEL_MARGIN,aspectFrameSize} from '../web/ui-layout.js';
 let min=[320,300];
 const makeNode=(size,properties={})=>({size,properties,computeSize:()=>[...min],setSize(next){this.size=[...next];this.onResize?.(this.size);}});
 const node=makeNode([440,450]);
@@ -19,8 +19,15 @@ const restored=makeNode([830,740],{rdhResponsiveLayout:{version:1,mode:'user',us
 // Free width-only and height-only sizing remains bounded by content minimums.
 restored.setSize([980,740]);assert.deepEqual(restored.size,[980,740]);
 restored.setSize([980,260]);fitChangedContent(restored,300);assert.deepEqual(restored.size,[980,300]);
-assert.equal(previewViewportSize(300,300),160);assert.equal(previewViewportSize(95,150),95);assert.equal(previewViewportSize(40,40),76);
-assert.deepEqual(aspectFrameSize(512,768,160),{width:104,height:156});
+assert.deepEqual(aspectFrameSize(512,768,76,76),{width:48,height:72});
+assert.deepEqual(aspectFrameSize(512,768,600,604),{width:400,height:600});
+assert.deepEqual(aspectFrameSize(768,512,604,600),{width:600,height:400});
+assert.deepEqual(aspectFrameSize(512,768,204,1204),{width:200,height:300});
+assert.deepEqual(aspectFrameSize(768,512,1204,204),{width:300,height:200});
+assert.deepEqual(aspectFrameSize(1,1,1004,1004),{width:1000,height:1000});
+assert.deepEqual(aspectFrameSize(1,1,0,0),{width:0,height:0});
+assert.deepEqual(aspectFrameSize(0,1,500,500),{width:0,height:0});
+assert.deepEqual(aspectFrameSize(1,1,NaN,500),{width:0,height:0});
 assert.equal(stageLabelPlacement(490,500,10,12,true).anchor,'end');
 assert.equal(stageLabelPlacement(100,500,10,12,true).anchor,'start');
 assert.ok(stageLabelPlacement(490,500,10,12,false).x<490);
